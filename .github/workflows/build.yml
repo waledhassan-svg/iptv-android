@@ -13,19 +13,25 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
       - name: Install Build Tools & Platform
+        shell: pwsh
         run: |
-          sdkmanager "build-tools;35.0.0" "platforms;android-36"
+          $sdkRoot = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "C:\Android\android-sdk" }
+          $sdkManager = "$sdkRoot\cmdline-tools\latest\bin\sdkmanager.bat"
+          if (-not (Test-Path $sdkManager)) {
+            $sdkManager = Get-ChildItem "$sdkRoot\cmdline-tools" -Filter "sdkmanager.bat" -Recurse | Select-Object -First 1 -ExpandProperty FullName
+          }
+          echo y | & $sdkManager "build-tools;35.0.0" "platforms;android-35"
       - name: Fix SDK paths and run build
         shell: pwsh
         run: |
+          $sdkRoot = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } else { "C:\Android\android-sdk" }
           $jdkPath = Split-Path (Get-Command javac).Source
           (Get-Content build-apk.ps1) `
             -replace 'C:\\Program Files\\Microsoft\\jdk-17\.0\.20\.101-hotspot\\bin', $jdkPath `
-            -replace 'C:\\Android\\Sdk', $env:ANDROID_HOME `
-            -replace '37\.0\.0', '35.0.0' | Set-Content build-apk.ps1
+            -replace 'C:\\Android\\Sdk', $sdkRoot `
+            -replace '37\.0\.0', '35.0.0' `
+            -replace 'android-36', 'android-35' | Set-Content build-apk.ps1
           ./build-apk.ps1
       - name: Upload WaledTV APK
         uses: actions/upload-artifact@v4
