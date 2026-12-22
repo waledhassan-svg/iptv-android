@@ -1,4 +1,4 @@
-$ErrorActionPreference = "Stop"
+
 
 $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $AndroidDir  = Join-Path $ProjectRoot "android"
@@ -27,7 +27,7 @@ foreach ($tool in @($Aapt2, $D8, $ZipAlign, $ApkSigner, $CoreLambda, $AndroidJar
     }
 }
 
-Write-Host "=== IPTV Android TV APK Builder ===" -ForegroundColor Cyan
+Write-Host "=== Waled TV Android TV APK Builder ===" -ForegroundColor Cyan
 
 # Generate the launcher icon (192x192) and Leanback banner (320x180)
 Write-Host "[2/8] Generating Android TV launcher icon & Leanback banner..."
@@ -54,7 +54,7 @@ function Add-RoundedRectPath {
     $Path.CloseFigure()
 }
 
-# 192x192 App Icon (graphite and white)
+# 192x192 App Icon (gold and dark)
 $iconBmp = New-Object System.Drawing.Bitmap(192, 192)
 $g = [System.Drawing.Graphics]::FromImage($iconBmp)
 $g.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
@@ -73,13 +73,13 @@ $playPts = [System.Drawing.PointF[]]@(
     (New-Object System.Drawing.PointF(126, 96)),
     (New-Object System.Drawing.PointF(76, 130))
 )
-$whiteBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 245, 245, 247))
-$g.FillPolygon($whiteBrush, $playPts)
+$goldBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 212, 175, 55))
+$g.FillPolygon($goldBrush, $playPts)
 
 $iconBmp.Save((Join-Path $DrawableDir "ic_launcher.png"), [System.Drawing.Imaging.ImageFormat]::Png)
 $g.Dispose(); $iconBmp.Dispose()
 
-# 320x180 Android TV Leanback Banner (graphite)
+# 320x180 Android TV Leanback Banner (gold on dark)
 $bannerBmp = New-Object System.Drawing.Bitmap(320, 180)
 $gb = [System.Drawing.Graphics]::FromImage($bannerBmp)
 $gb.SmoothingMode = [System.Drawing.Drawing2D.SmoothingMode]::AntiAlias
@@ -89,29 +89,28 @@ $bbg = New-GradientBrush 320 180 ([System.Drawing.Color]::FromArgb(255, 26, 26, 
 $gb.FillRectangle($bbg, 0, 0, 320, 180)
 
 $emPath = New-Object System.Drawing.Drawing2D.GraphicsPath
-Add-RoundedRectPath $emPath 38 56 68 68 18
-$emBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 245, 245, 247))
-$gb.FillPath($emBrush, $emPath)
+Add-RoundedRectPath $emPath 28 56 68 68 18
+$gb.FillPath($goldBrush, $emPath)
 
 $triPts = [System.Drawing.PointF[]]@(
-    (New-Object System.Drawing.PointF(63, 74)),
-    (New-Object System.Drawing.PointF(88, 90)),
-    (New-Object System.Drawing.PointF(63, 106))
+    (New-Object System.Drawing.PointF(53, 74)),
+    (New-Object System.Drawing.PointF(78, 90)),
+    (New-Object System.Drawing.PointF(53, 106))
 )
 $darkBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 12, 12, 15))
 $gb.FillPolygon($darkBrush, $triPts)
 
-$titleFont = New-Object System.Drawing.Font("Segoe UI", 24, [System.Drawing.FontStyle]::Bold)
+$titleFont = New-Object System.Drawing.Font("Segoe UI", 22, [System.Drawing.FontStyle]::Bold)
 $subFont   = New-Object System.Drawing.Font("Segoe UI", 10, [System.Drawing.FontStyle]::Regular)
-$grayBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 152, 152, 159))
+$grayBrush = New-Object System.Drawing.SolidBrush([System.Drawing.Color]::FromArgb(255, 180, 180, 190))
 
-$gb.DrawString("IPTV", $titleFont, $emBrush, 120, 62)
-$gb.DrawString("Live TV, Movies & Series", $subFont, $grayBrush, 123, 104)
+$gb.DrawString("Waled TV", $titleFont, $goldBrush, 108, 62)
+$gb.DrawString("Live TV, Movies & Series", $subFont, $grayBrush, 110, 104)
 
 $bannerBmp.Save((Join-Path $DrawableDir "tv_banner.png"), [System.Drawing.Imaging.ImageFormat]::Png)
 $gb.Dispose(); $bannerBmp.Dispose()
 
-# Prepare clean build directories (keep keystore if already generated)
+# Prepare clean build directories
 Write-Host "[3/8] Preparing build workspace..."
 foreach ($sub in @("compiled-res", "gen", "classes", "dex")) {
     $p = Join-Path $BuildDir $sub
@@ -136,7 +135,7 @@ if (Test-Path $UnalignedApk) { Remove-Item -Force $UnalignedApk }
     --manifest (Join-Path $AndroidDir "AndroidManifest.xml") `
     -I $AndroidJar `
     --java (Join-Path $BuildDir "gen") `
-    --min-sdk-version 26 `
+    --min-sdk-version 19 `
     --target-sdk-version 35 `
     --version-code 2 `
     --version-name "2.0.0" `
@@ -162,13 +161,13 @@ if ($LASTEXITCODE -ne 0) { throw "jar packaging failed with exit code $LASTEXITC
 # Convert bytecode to DEX
 Write-Host "[7/8] Converting JVM classes to Dalvik DEX with d8..."
 $DexDir = Join-Path $BuildDir "dex"
-& $D8 --min-api 26 --lib $AndroidJar --output $DexDir $ClassesJar
+& $D8 --min-api 19 --lib $AndroidJar --output $DexDir $ClassesJar
 if ($LASTEXITCODE -ne 0) { throw "d8 dexing failed with exit code $LASTEXITCODE" }
 
 $ClassesDex = Join-Path $DexDir "classes.dex"
 if (-not (Test-Path $ClassesDex)) { throw "classes.dex was not generated at $ClassesDex" }
 
-# Inject classes.dex directly into the APK zip without recompressing resources.arsc
+# Inject classes.dex directly into the APK zip
 $zip = [System.IO.Compression.ZipFile]::Open($UnalignedApk, [System.IO.Compression.ZipArchiveMode]::Update)
 try {
     $existing = $zip.GetEntry("classes.dex")
@@ -194,11 +193,11 @@ if (-not (Test-Path $KeystorePath)) {
         -validity 10000 `
         -storepass iptv-local-key `
         -keypass iptv-local-key `
-        -dname "CN=IPTV, OU=TV, O=IPTV, L=Local, ST=State, C=US"
+        -dname "CN=WaledTV, OU=TV, O=WaledTV, L=Cairo, ST=Cairo, C=EG"
     if ($LASTEXITCODE -ne 0) { throw "keytool keystore generation failed with exit code $LASTEXITCODE" }
 }
 
-$FinalApk = Join-Path $DistDir "iptv.apk"
+$FinalApk = Join-Path $DistDir "WaledTV.apk"
 & $ApkSigner sign `
     --ks $KeystorePath `
     --ks-key-alias iptv `
@@ -212,7 +211,7 @@ $FinalApk = Join-Path $DistDir "iptv.apk"
 if ($LASTEXITCODE -ne 0) { throw "apksigner sign failed with exit code $LASTEXITCODE" }
 
 Write-Host ""
-Write-Host "Verifying APK signature and Android TV Leanback manifest..." -ForegroundColor Green
+Write-Host "Verifying APK signature..." -ForegroundColor Green
 & $ApkSigner verify --verbose $FinalApk
 if ($LASTEXITCODE -ne 0) { throw "apksigner verify failed with exit code $LASTEXITCODE" }
 
