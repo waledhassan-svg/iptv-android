@@ -238,3 +238,172 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
         index = Math.max(0, Math.min(at, list.size() - 1));
         group = groupName == null ? "" : groupName;
         previousId = -1;
+zapTitle.setText(group.toUpperCase());
+        zapList.reload(false);
+        zapList.select(index, false);
+        tune(0);
+    }
+
+    void playMovie(Item it, long resumeAt) {
+        if (destroyed) return;
+        begin(MOVIE);
+        movie = it;
+        vodTitle.setText(Names.title(it.name));
+        vodSub.setVisibility(View.GONE);
+        nextBtn.setVisibility(View.GONE);
+        retries = 0;
+        open(Xtream.vodUrl(it.id, it.ext), resumeAt);
+        setBar(true);
+    }
+
+    void playEpisodes(Item series, List<Episode> list, int at, long resumeAt) {
+        if (destroyed || list == null || at < 0 || at >= list.size()) return;
+        begin(EPISODE);
+        show = series;
+        eps = list;
+        startEpisode(at, resumeAt);
+    }
+
+    private void startEpisode(int at, long resumeAt) {
+        a.sheet.hide();
+        epIndex = at;
+        Episode e = eps.get(at);
+        vodTitle.setText(Names.title(show.name));
+        vodSub.setText(e.label() + "   ·   " + e.title);
+        vodSub.setVisibility(View.VISIBLE);
+        if (at + 1 >= eps.size() && nextBtn.hasFocus()) scrub.requestFocus();
+        nextBtn.setVisibility(at + 1 < eps.size() ? View.VISIBLE : View.GONE);
+        retries = 0;
+        open(Xtream.episodeUrl(e.id, e.ext), resumeAt);
+        setBar(true);
+    }
+
+    private void begin(int newMode) {
+        boolean wasActive = mode != NONE;
+        if (wasActive) saveProgress(false);
+        mode = newMode;
+        App.ui.removeCallbacks(tuner);
+        App.ui.removeCallbacks(markRecent);
+        setBanner(false);
+        setZap(false);
+        setBar(false);
+        message.setVisibility(View.GONE);
+        subtitles.setText("");
+        videoW = videoH = 0;
+        aspect = App.prefs.getInt("aspect", 0);
+        aspectBtn.set("Picture: " + ASPECTS[aspect], Glyph.NONE);
+        if (wasActive) return;
+        restoreFocus = a.getCurrentFocus();
+        view.setVisibility(View.VISIBLE);
+        view.setAlpha(0f);
+        view.animate().alpha(1f).setDuration(Ui.ms(220)).withEndAction(() -> {
+            if (mode != NONE) a.setAppVisible(false);
+        }).start();
+        view.requestFocus();
+        a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Epg.addListener(this);
+        App.ui.removeCallbacks(ticker);
+        App.ui.postDelayed(ticker, 500);
+    }
+
+    void close() {
+        if (mode == NONE) return;
+        final Prog progress = buildProgress(false);
+        final boolean wasLive = mode == LIVE;
+        final long liveId = wasLive && index < channels.size() ? channels.get(index).id : -1;
+        mode = NONE;
+        gen++;
+        ph.post(this::releaseNow);
+        for (Runnable r : new Runnable[]{tuner, hideBanner, hideBar, hideZap, commitSeek, markRecent, spinnerOff, ticker, zapSweep}) {
+            App.ui.removeCallbacks(r);
+        }
+        Epg.removeListener(this);
+        a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        a.setAppVisible(true);
+        a.sheet.hide();
+        View back = restoreFocus;
+        restoreFocus = null;
+        if (back != null && back.isAttachedToWindow() && back.isShown()) back.requestFocus(); else a.focusContent();
+        view.animate().alpha(0f).setDuration(Ui.ms(200)).withEndAction(() -> {
+            if (mode == NONE) view.setVisibility(View.GONE);
+        }).start();
+        a.onPlayerClosed(liveId);
+        App.bg(() -> {
+            if (progress != null) App.db.saveProg(progress);
+            App.main(a::dataChanged);
+        });
+    }
+
+    private void open(String target, long startAt) {
+        url = target;
+        pos = startAt;
+        dur = 0;
+        prepared = false;
+        paused = false;
+        seeking = false;
+        seekTarget = -1;
+        message.setVisibility(View.GONE);
+        subtitles.setText("");
+        spinnerShow(true);
+        final int g = ++gen;
+        if (!surfaceReady) return;
+        final SurfaceHolder holder = surface.getHolder();
+        final String u = target;
+        final long start = startAt;
+        ph.post(() -> {
+            releaseNow();
+            if (g != gen) return;
+            MediaPlayer p = new MediaPlayer();
+            try {
+                p.setAudioStreamType(AudioManager.STREAM_MUSIC);
+                HashMap<String, String> headers = new HashMap<>();
+                headers.put("User-Agent", Xtream.UA);
+                p.setDataSource(a, Uri.parse(u), headers);
+                p.setDisplay(holder);
+                p.setOnPreparedListener(x -> {
+                    if (g != gen) return;
+                    try {
+                        if (start > 0) x.seekTo((int) start);
+                        x.start();
+                    } catch (IllegalStateException ignored) {}
+                    App.main(() -> { if (g == gen) onPrepared(); });
+                });
+                p.setOnVideoSizeChangedListener((x, w, h) -> App.main(() -> {
+                    if (g != gen) return;
+                    videoW = w;
+                    videoH = h;
+                    layoutSurface();
+                }));
+                p.setOnInfoListener((x, what, extra) -> {
+                    App.main(() -> {
+                        if (g != gen) return;
+                        if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) spinnerShow(true);
+                        else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END) spinnerShow(false);
+                        else if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) onRendering();
+                    });
+                    return true;
+                });
+                p.setOnSeekCompleteListener(x -> App.main(() -> {
+                    if (g != gen) return;
+                    seeking = false;
+                    spinnerShow(false);
+                }));
+                p.setOnErrorListener((x, what, extra) -> {
+                    Log.w(Xtream.TAG, "player error " + what + "/" + extra);
+                    App.main(() -> { if (g == gen) onFailed(); });
+                    return true;
+                });
+                p.setOnCompletionListener(x -> App.main(() -> { if (g == gen) onEnded(); }));
+                p.setOnTimedTextListener((x, text) -> {
+                    final String line = text == null || text.getText() == null ? "" : text.getText().trim();
+                    App.main(() -> { if (g == gen) subtitles.setText(line); });
+                });
+                mp = p;
+                p.prepareAsync();
+            } catch (Exception e) {
+                try { p.release(); } catch (Exception ignored) {}
+                mp = null;
+                App.main(() -> { if (g == gen) onFailed(); });
+            }
+        });
+    
