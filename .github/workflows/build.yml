@@ -10,14 +10,14 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Restore clean Cells and PlayerController and apply fixes
         shell: pwsh
         run: |
-          $url1 = "https://githubusercontent.com"
-          $url2 = "https://githubusercontent.com"
-          Invoke-WebRequest -Uri $url1 -OutFile "android/src/tv/iptv/player/Cells.java"
-          Invoke-WebRequest -Uri $url2 -OutFile "android/src/tv/iptv/player/PlayerController.java"
+          $firstCommit = (git rev-list --max-parents=0 HEAD)
+          git checkout $firstCommit -- android/src/tv/iptv/player/Cells.java android/src/tv/iptv/player/PlayerController.java
           $c = Get-Content "android/src/tv/iptv/player/Cells.java" -Raw
           $c = $c -replace 'StaticLayout\.Builder\.obtain\(title, 0, title\.length\(\), holdPaint, w\)\s*\.setAlignment\(Layout\.Alignment\.ALIGN_CENTER\)\.setMaxLines\(4\)\s*\.setEllipsize\(TextUtils\.TruncateAt\.END\)\.build\(\)', 'new StaticLayout(title, holdPaint, w, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false)'
           $c = $c -replace 'StaticLayout\.Builder\.obtain\(plot, 0, plot\.length\(\), plotPaint, Math\.max\(1, getWidth\(\)\)\)\s*\.setMaxLines\(2\)\.setEllipsize\(TextUtils\.TruncateAt\.END\)\.setLineSpacing\(App\.dp\(1\.5f\), 1f\)\.build\(\)', 'new StaticLayout(plot, plotPaint, Math.max(1, getWidth()), Layout.Alignment.ALIGN_NORMAL, 1.05f, 0.0f, false)'
