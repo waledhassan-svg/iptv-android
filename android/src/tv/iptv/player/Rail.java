@@ -127,3 +127,4 @@ final class Rail {
             a.push(new DetailScreen(a, it));
         }
     }
+    }
