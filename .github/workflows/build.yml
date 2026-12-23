@@ -8,6 +8,20 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Restore clean Cells.java & PlayerController.java and apply fixes
+        shell: pwsh
+        run: |
+          $base = "https://githubusercontent.com"
+          Invoke-WebRequest "$base/Cells.java" -OutFile "android/src/tv/iptv/player/Cells.java"
+          Invoke-WebRequest "$base/PlayerController.java" -OutFile "android/src/tv/iptv/player/PlayerController.java"
+          (Get-Content "android/src/tv/iptv/player/Cells.java" -Raw) `
+            -replace 'StaticLayout\.Builder\.obtain\(title, 0, title\.length\(\), holdPaint, w\)\s*\.setAlignment\(Layout\.Alignment\.ALIGN_CENTER\)\.setMaxLines\(4\)\s*\.setEllipsize\(TextUtils\.TruncateAt\.END\)\.build\(\)', 'new StaticLayout(title, holdPaint, w, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false)' `
+            -replace 'StaticLayout\.Builder\.obtain\(plot, 0, plot\.length\(\), plotPaint, Math\.max\(1, getWidth\(\)\)\)\s*\.setMaxLines\(2\)\.setEllipsize\(TextUtils\.TruncateAt\.END\)\.setLineSpacing\(App\.dp\(1\.5f\), 1f\)\.build\(\)', 'new StaticLayout(plot, plotPaint, Math.max(1, getWidth()), Layout.Alignment.ALIGN_NORMAL, 1.05f, 0.0f, false)' `
+            -replace 'Ui\.FOCUS', 'Ui.GOLD_BRIGHT' | Set-Content "android/src/tv/iptv/player/Cells.java" -Encoding UTF8
+          (Get-Content "android/src/tv/iptv/player/PlayerController.java" -Raw) `
+            -replace 'x\.seekTo\(start, MediaPlayer\.SEEK_CLOSEST_SYNC\)', 'x.seekTo((int) start)' `
+            -replace 'p\.seekTo\(seekTarget, MediaPlayer\.SEEK_CLOSEST\)', 'p.seekTo((int) seekTarget)' `
+            -replace 'long step = repeat < 8 \? 10000', 'long step = repeat < 8 ? 15000' | Set-Content "android/src/tv/iptv/player/PlayerController.java" -Encoding UTF8
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
@@ -37,4 +51,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: WaledTV-AndroidTV-APK
-          path: dist/WaledTV.apk
+         
