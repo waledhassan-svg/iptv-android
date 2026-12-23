@@ -13,21 +13,34 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Restore clean Cells and PlayerController and apply fixes
+      - name: Fix KitKat 4.4.4 compatibility and targetSdk 26
         shell: pwsh
         run: |
           $firstCommit = (git rev-list --max-parents=0 HEAD)
           git checkout $firstCommit -- android/src/tv/iptv/player/Cells.java android/src/tv/iptv/player/PlayerController.java
+          (Get-Content "android/AndroidManifest.xml" -Raw) -replace 'targetSdkVersion="\d+"', 'targetSdkVersion="26"' | Set-Content "android/AndroidManifest.xml" -Encoding UTF8
+          (Get-Content "build-apk.ps1" -Raw) -replace '--target-sdk-version \d+', '--target-sdk-version 26' | Set-Content "build-apk.ps1" -Encoding UTF8
           $c = Get-Content "android/src/tv/iptv/player/Cells.java" -Raw
           $c = $c -replace 'StaticLayout\.Builder\.obtain\(title, 0, title\.length\(\), holdPaint, w\)\s*\.setAlignment\(Layout\.Alignment\.ALIGN_CENTER\)\.setMaxLines\(4\)\s*\.setEllipsize\(TextUtils\.TruncateAt\.END\)\.build\(\)', 'new StaticLayout(title, holdPaint, w, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false)'
           $c = $c -replace 'StaticLayout\.Builder\.obtain\(plot, 0, plot\.length\(\), plotPaint, Math\.max\(1, getWidth\(\)\)\)\s*\.setMaxLines\(2\)\.setEllipsize\(TextUtils\.TruncateAt\.END\)\.setLineSpacing\(App\.dp\(1\.5f\), 1f\)\.build\(\)', 'new StaticLayout(plot, plotPaint, Math.max(1, getWidth()), Layout.Alignment.ALIGN_NORMAL, 1.05f, 0.0f, false)'
           $c = $c -replace 'Ui\.FOCUS', 'Ui.GOLD_BRIGHT'
-          Set-Content -Path "android/src/tv/iptv/player/Cells.java" -Value $c -Encoding UTF8
           $p = Get-Content "android/src/tv/iptv/player/PlayerController.java" -Raw
           $p = $p -replace 'x\.seekTo\(start, MediaPlayer\.SEEK_CLOSEST_SYNC\)', 'x.seekTo((int) start)'
           $p = $p -replace 'p\.seekTo\(seekTarget, MediaPlayer\.SEEK_CLOSEST\)', 'p.seekTo((int) seekTarget)'
           $p = $p -replace 'long step = repeat < 8 \? 10000', 'long step = repeat < 8 ? 15000'
           Set-Content -Path "android/src/tv/iptv/player/PlayerController.java" -Value $p -Encoding UTF8
+          Get-ChildItem "android/src" -Filter "*.java" -Recurse | ForEach-Object {
+            $txt = Get-Content $_.FullName -Raw
+            $txt = $txt -replace '\.setElevation\([^)]+\);', ';'
+            $txt = $txt -replace '\.setZ\([^)]+\);', ';'
+            $txt = $txt -replace '\.setTranslationZ\([^)]+\);', ';'
+            $txt = $txt -replace '\.setStateListAnimator\([^)]+\);', ';'
+            $txt = $txt -replace '\.setClipToOutline\([^)]+\);', ';'
+            $txt = $txt -replace '\.setOutlineProvider\([^)]+\);', ';'
+            $txt = $txt -replace 'getColorStateList\(([^,]+),\s*null\)', 'getColorStateList($1)'
+            $txt = $txt -replace 'getDrawable\(([^,]+),\s*null\)', 'getDrawable($1)'
+            Set-Content -Path $_.FullName -Value $txt -Encoding UTF8
+          }
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
