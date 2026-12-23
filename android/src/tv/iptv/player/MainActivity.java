@@ -544,3 +544,34 @@ public class MainActivity extends Activity {
         if (player.active()) { player.onBack(); return; }
         if (gate.visible()) { finish(); return; }
         if (!stack.isEmpty()) { if (!current().onBack()) pop(); return; }
+if (!tabs.isFocused()) {
+            Screen s = current();
+            if (s == null || !s.onBack()) tabs.requestFocus();
+            return;
+        }
+        if (tab != HOME) {
+            tabs.setCurrent(HOME, true);
+            App.ui.removeCallbacks(tabSwitch);
+            showTab(HOME, true);
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - backAt < 2500) {
+            finish();
+        } else {
+            backAt = now;
+            toast("اضغط رجوع مرة أخرى للخروج");
+        }
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent e) {
+        int code = e.getKeyCode();
+        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
+            if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) back();
+            return true;
+        }
+        if (player.active() && !sheet.visible() && player.onKey(e)) return true;
+        return super.dispatchKeyEvent(e);
+    }
+}
