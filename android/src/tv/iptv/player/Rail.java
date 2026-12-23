@@ -7,7 +7,6 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A titled horizontal row with larger gold-bordered cards. */
 final class Rail {
     static final int POSTERS = 0, CHANNELS = 1, RESUME = 2, CATS = 3;
 
