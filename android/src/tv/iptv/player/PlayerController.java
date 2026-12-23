@@ -407,3 +407,189 @@ zapTitle.setText(group.toUpperCase());
             }
         });
     
+private void releaseNow() {
+        MediaPlayer old = mp;
+        mp = null;
+        if (old == null) return;
+        try { old.reset(); } catch (Exception ignored) {}
+        try { old.release(); } catch (Exception ignored) {}
+    }
+
+    private void onPrepared() {
+        prepared = true;
+        MediaPlayer p = mp;
+        try {
+            if (p != null && mode != LIVE) dur = Math.max(0, p.getDuration());
+        } catch (IllegalStateException ignored) {}
+        App.ui.removeCallbacks(spinnerOff);
+        App.ui.postDelayed(spinnerOff, 2500);
+        if (mode != LIVE) stay(hideBar, 5000);
+    }
+
+    private void onRendering() {
+        spinnerShow(false);
+        retries = 0;
+        if (mode == LIVE) {
+            App.ui.removeCallbacks(markRecent);
+            App.ui.postDelayed(markRecent, 8000);
+        }
+    }
+
+    private void onFailed() {
+        prepared = false;
+        if (mode == LIVE) {
+            if (retries < 2) {
+                retries++;
+                App.ui.removeCallbacks(tuner);
+                App.ui.postDelayed(tuner, 1200);
+                return;
+            }
+            if (!altFormat) {
+                altFormat = true;
+                retries = 0;
+                App.ui.removeCallbacks(tuner);
+                App.ui.postDelayed(tuner, 300);
+                return;
+            }
+            fail("هذه القناة لا تستجيب حالياً.\nاضغط أعلى أو أسفل لتجربة قناة أخرى.");
+        } else if (mode != NONE) {
+            if (retries < 1) {
+                retries++;
+                open(url, pos);
+                return;
+            }
+            fail("تعذر تشغيل الفيديو.\nاضغط رجوع للعودة.");
+        }
+    }
+
+    private void fail(String text) {
+        spinnerShow(false);
+        gen++;
+        ph.post(this::releaseNow);
+        message.setText(text);
+        message.setVisibility(View.VISIBLE);
+    }
+
+    private void onEnded() {
+        if (mode == LIVE) { onFailed(); return; }
+        final Prog done = buildProgress(true);
+        if (done != null) App.bg(() -> App.db.saveProg(done));
+        lastSave = SystemClock.uptimeMillis();
+        if (mode == EPISODE && epIndex + 1 < eps.size()) {
+            a.toast("الحلقة التالية: " + eps.get(epIndex + 1).label());
+            startEpisode(epIndex + 1, 0);
+        } else {
+            prepared = false;
+            close();
+        }
+    }
+
+    private void tick() {
+        MediaPlayer p = mp;
+        if (p != null && prepared) {
+            try {
+                if (!seeking || SystemClock.uptimeMillis() - seekStarted > 6000) {
+                    seeking = false;
+                    pos = p.getCurrentPosition();
+                }
+                if (dur <= 0 && mode != LIVE) dur = Math.max(0, p.getDuration());
+            } catch (IllegalStateException ignored) {}
+        }
+        if (mode == LIVE) {
+            if (bannerShown) banner.invalidate();
+            return;
+        }
+        if (barShown) scrub.set(seekTarget >= 0 ? seekTarget : pos, dur, paused);
+        if (prepared && SystemClock.uptimeMillis() - lastSave > 10000) saveProgress(false);
+    }
+
+    private Prog buildProgress(boolean finished) {
+        if (mode != MOVIE && mode != EPISODE) return null;
+        if (dur <= 0 || (!finished && pos < 15000)) return null;
+        Prog p = new Prog();
+        p.pos = pos;
+        p.dur = dur;
+        p.done = finished || pos > dur * 0.94f;
+        if (mode == MOVIE) {
+            p.kind = App.VOD;
+            p.id = movie.id;
+            p.title = movie.name;
+            p.icon = movie.icon;
+            p.ext = movie.ext;
+        } else {
+            Episode e = eps.get(epIndex);
+            p.kind = App.EPISODE;
+            p.id = e.id;
+            p.sid = show.id;
+            p.title = show.name;
+            p.sub = e.label();
+            p.icon = show.icon;
+            p.ext = e.ext;
+            if (p.done && epIndex + 1 < eps.size()) {
+                Episode ne = eps.get(epIndex + 1);
+                Prog n = new Prog();
+                n.kind = App.EPISODE;
+                n.id = ne.id;
+                n.sid = show.id;
+                n.title = show.name;
+                n.sub = ne.label();
+                n.icon = show.icon;
+                n.ext = ne.ext;
+                p.next = n;
+            }
+        }
+        return p;
+    }
+
+    private void saveProgress(boolean finished) {
+        lastSave = SystemClock.uptimeMillis();
+        final Prog p = buildProgress(finished);
+        if (p != null) App.bg(() -> App.db.saveProg(p));
+    }
+
+    void onStop() { if (mode != NONE) saveProgress(false); }
+
+    void destroy() {
+        destroyed = true;
+        surfaceReady = false;
+        mode = NONE;
+        gen++;
+        for (Runnable r : new Runnable[]{tuner, hideBanner, hideBar, hideZap, commitSeek, markRecent, spinnerOff, ticker, zapSweep}) {
+            App.ui.removeCallbacks(r);
+        }
+        Epg.removeListener(this);
+        surface.getHolder().removeCallback(this);
+        ph.post(this::releaseNow);
+        ph.getLooper().quitSafely();
+    }
+
+    private void markRecent() {
+        if (mode != LIVE || index >= channels.size()) return;
+        final long id = channels.get(index).id;
+        App.bg(() -> App.db.touchRecent(id));
+    }
+
+    private void spinnerShow(boolean on) {
+        App.ui.removeCallbacks(spinnerOff);
+        spinner.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    @Override
+    public void surfaceCreated(SurfaceHolder holder) {
+        surfaceReady = true;
+        if (mode == LIVE) openCurrent();
+        else if (mode != NONE && url != null) open(url, pos);
+    }
+
+    @Override
+    public void surfaceChanged(SurfaceHolder holder, int format, int width, int height) {}
+
+    @Override
+    public void surfaceDestroyed(SurfaceHolder holder) {
+        surfaceReady = false;
+        prepared = false;
+        gen++;
+        final CountDownLatch latch = new CountDownLatch(1);
+        ph.post(() -> { releaseNow(); latch.countDown(); });
+        try { latch.await(1500, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
+   
