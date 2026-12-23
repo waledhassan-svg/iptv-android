@@ -26,7 +26,6 @@ import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 
-/** Full-screen playback with working seek/rewind/fast-forward for KitKat 4.4.4+ and phones. */
 final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Scrub.Host {
     private static final int NONE = -1, LIVE = 0, MOVIE = 1, EPISODE = 2;
     private static final String[] ASPECTS = {"Fit", "Stretch", "Zoom"};
@@ -174,9 +173,7 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
         zapList.trap = View.FOCUS_LEFT | View.FOCUS_RIGHT | View.FOCUS_UP | View.FOCUS_DOWN;
         zapList.setAdapter(new RList.Adapter() {
             @Override public int count() { return channels.size(); }
-
             @Override public View create(RList l) { return new RowCell(a); }
-
             @Override public void bind(View v, int p) {
                 Item it = channels.get(p);
                 Epg.Show now = Epg.now(Epg.peek(it.id));
@@ -184,7 +181,6 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
                 ((RowCell) v).set(number(p), true, it.icon, it.name, now == null ? null : now.title, null,
                         Glyph.NONE, now == null ? -1 : now.fraction(System.currentTimeMillis()));
             }
-
             @Override public void state(View v, float f, boolean sel) {
                 Object tag = v.getTag();
                 ((RowCell) v).state(f, tag instanceof Integer && (Integer) tag == index);
@@ -196,7 +192,6 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
                 App.ui.removeCallbacks(zapSweep);
                 App.ui.postDelayed(zapSweep, 260);
             }
-
             @Override void onClick(int p) {
                 setZap(false);
                 if (p != index) switchTo(p, 0);
@@ -239,4 +234,7 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
         list = playable;
         at = start;
         begin(LIVE);
+        channels = list;
+        index = Math.max(0, Math.min(at, list.size() - 1));
+        group = groupName == null ? "" : groupName;
        
