@@ -482,3 +482,232 @@ final class RowCell extends View {
             c.drawRoundRect(rx - bw, cy - th / 2f, rx - bw + bw * progress, cy + th / 2f, th, th, bar);
         }
     }
+final class EpisodeCell extends View {
+    static final int TEXT_H = 84;
+    private final Pic pic = new Pic(this, true);
+    private final RectF art = new RectF();
+    private final TextPaint capPaint = Ui.paint(11f, Ui.BOLD, Ui.GOLD);
+    private final TextPaint titlePaint = Ui.paint(14f, Ui.BOLD, Ui.TEXT);
+    private final TextPaint plotPaint = Ui.paint(12f, Ui.REG, Ui.TEXT2);
+    private final TextPaint bigPaint = Ui.paint(30f, Ui.BOLD, 0xFF3A3A42);
+    private final Paint fill = Ui.fill(Ui.FILL);
+    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bar = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float radius = App.dp(10);
+    private String caption = "", title = "", plot = "", number = "", shownTitle = "", shownCap = "";
+    private StaticLayout plotLayout;
+    private float progress = -1, focus;
+    private boolean watched;
+
+    EpisodeCell(Context c) {
+        super(c);
+        ring.setStyle(Paint.Style.STROKE);
+        ring.setStrokeWidth(App.dp(3f));
+        bigPaint.setTextAlign(Paint.Align.CENTER);
+    }
+
+    void set(Episode e, float progress, boolean watched) {
+        number = String.valueOf(e.num);
+        caption = "EPISODE " + e.num + (e.durMs > 0 ? "  ·  " + App.duration(e.durMs).toUpperCase() : "");
+        title = e.title == null ? "" : e.title;
+        plot = e.plot == null ? "" : e.plot;
+        this.progress = progress;
+        this.watched = watched;
+        plotLayout = null;
+        fitText();
+        int w = Math.max(getWidth(), App.dp(200));
+        pic.set(Img.sized(e.image, w), w, w * 9 / 16);
+        invalidate();
+    }
+
+    void state(float f) {
+        focus = f;
+        float s = 1f + 0.06f * f;
+        setScaleX(s);
+        setScaleY(s);
+        invalidate();
+    }
+
+    private void fitText() {
+        shownTitle = Ui.fit(title, titlePaint, getWidth());
+        shownCap = Ui.fit(caption, capPaint, getWidth() - (watched ? App.dp(20) : 0));
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        art.set(0, 0, w, h - App.dp(TEXT_H));
+        setPivotX(w / 2f);
+        setPivotY(art.height() / 2f);
+        plotLayout = null;
+        fitText();
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        c.drawRoundRect(art, radius, radius, fill);
+        if (pic.has()) pic.cover(c, art, radius);
+        else c.drawText(number, art.centerX(), art.centerY() + App.dp(11), bigPaint);
+        if (progress >= 0) {
+            float pad = App.dp(8), th = App.dp(4), y = art.bottom - pad - th;
+            bar.setColor(0x66000000);
+            c.drawRoundRect(pad, y, art.right - pad, y + th, th, th, bar);
+            bar.setColor(Ui.GOLD_BRIGHT);
+            c.drawRoundRect(pad, y, pad + (art.width() - 2 * pad) * Math.max(0.03f, progress), y + th, th, th, bar);
+        }
+        if (focus > 0.01f) {
+            ring.setColor(Ui.alpha(Ui.GOLD_BRIGHT, focus));
+            c.drawRoundRect(art, radius, radius, ring);
+        }
+        float y = art.bottom + App.dp(17);
+        c.drawText(shownCap, 0, y, capPaint);
+        if (watched) Glyph.draw(c, Glyph.CHECK, getWidth() - App.dp(14), y - App.dp(10), App.dp(11), Ui.GOLD_BRIGHT);
+        c.drawText(shownTitle, 0, y + App.dp(18), titlePaint);
+        if (!plot.isEmpty()) {
+            if (plotLayout == null) {
+                plotLayout = new StaticLayout(plot, plotPaint, Math.max(1, getWidth()), Layout.Alignment.ALIGN_NORMAL, 1.05f, 0.0f, false);
+            }
+            c.save();
+            c.translate(0, y + App.dp(25));
+            c.clipRect(0, 0, getWidth(), App.dp(36));
+            plotLayout.draw(c);
+            c.restore();
+        }
+    }
+}
+
+final class ChipCell extends View {
+    private final TextPaint paint = Ui.paint(14f, Ui.BOLD, Ui.TEXT);
+    private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF box = new RectF();
+    private String label = "", fitted;
+    private int fittedW;
+    private float focus;
+    private boolean selected;
+
+    ChipCell(Context c) {
+        super(c);
+        paint.setTextAlign(Paint.Align.CENTER);
+        border.setStyle(Paint.Style.STROKE);
+        border.setStrokeWidth(App.dp(1.5f));
+        border.setColor(Ui.GOLD_DIM);
+    }
+
+    void set(String label) {
+        this.label = label;
+        fitted = null;
+        invalidate();
+    }
+
+    void state(float f, boolean selected) {
+        focus = f;
+        this.selected = selected;
+        invalidate();
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        box.set(0, 0, getWidth(), getHeight());
+        bg.setColor(Ui.mix(selected ? Ui.SELECTED : Ui.FILL, Ui.GOLD, focus));
+        c.drawRoundRect(box, getHeight() / 2f, getHeight() / 2f, bg);
+        c.drawRoundRect(box, getHeight() / 2f, getHeight() / 2f, border);
+        paint.setColor(Ui.mix(selected ? Ui.GOLD_BRIGHT : Ui.TEXT, Ui.ON_FOCUS, focus));
+        if (fitted == null || fittedW != getWidth()) {
+            fittedW = getWidth();
+            fitted = Ui.fit(label, paint, fittedW - App.dp(24));
+        }
+        c.drawText(fitted, getWidth() / 2f, getHeight() / 2f + App.dp(5f), paint);
+    }
+}
+
+final class Btn extends View {
+    private final TextPaint paint = Ui.paint(14.5f, Ui.BOLD, Ui.TEXT);
+    private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final RectF box = new RectF();
+    private String label;
+    private int glyph;
+    private float focus;
+    private ValueAnimator anim;
+    Runnable action;
+
+    Btn(Context c, String label, int glyph, Runnable action) {
+        super(c);
+        this.label = label;
+        this.glyph = glyph;
+        this.action = action;
+        setFocusable(true);
+        border.setStyle(Paint.Style.STROKE);
+        border.setStrokeWidth(App.dp(1.5f));
+        border.setColor(Ui.GOLD_DIM);
+    }
+
+    void set(String label, int glyph) {
+        this.label = label;
+        this.glyph = glyph;
+        requestLayout();
+        invalidate();
+    }
+
+    @Override
+    protected void onMeasure(int wSpec, int hSpec) {
+        int w = Math.round(paint.measureText(label)) + App.dp(38) + (glyph != Glyph.NONE ? App.dp(20) : 0);
+        setMeasuredDimension(w, App.dp(42));
+    }
+
+    @Override
+    protected void onFocusChanged(boolean gain, int direction, Rect prev) {
+        super.onFocusChanged(gain, direction, prev);
+        if (anim != null) anim.cancel();
+        anim = ValueAnimator.ofFloat(focus, gain ? 1f : 0f);
+        anim.setDuration(Ui.ms(170));
+        anim.setInterpolator(Ui.EASE);
+        anim.addUpdateListener(a -> {
+            focus = (float) a.getAnimatedValue();
+            setScaleX(1f + 0.05f * focus);
+            setScaleY(1f + 0.05f * focus);
+            invalidate();
+        });
+        anim.start();
+    }
+
+    @Override
+    public boolean onKeyDown(int code, KeyEvent e) {
+        if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (e.getRepeatCount() == 0) e.startTracking();
+            return true;
+        }
+        return super.onKeyDown(code, e);
+    }
+
+    @Override
+    public boolean onKeyUp(int code, KeyEvent e) {
+        if (code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER || code == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (e.isTracking() && !e.isCanceled() && action != null) action.run();
+            return true;
+        }
+        return super.onKeyUp(code, e);
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_UP && action != null) action.run();
+        return true;
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        box.set(0, 0, getWidth(), getHeight());
+        bg.setColor(Ui.mix(Ui.FILL_HI, Ui.GOLD, focus));
+        c.drawRoundRect(box, getHeight() / 2f, getHeight() / 2f, bg);
+        c.drawRoundRect(box, getHeight() / 2f, getHeight() / 2f, border);
+        int color = Ui.mix(Ui.TEXT, Ui.ON_FOCUS, focus);
+        paint.setColor(color);
+        float x = App.dp(19);
+        if (glyph != Glyph.NONE) {
+            float size = App.dp(12);
+            Glyph.draw(c, glyph, x, getHeight() / 2f - size / 2f, size, color);
+            x += App.dp(20);
+        }
+        c.drawText(label, x, getHeight() / 2f + App.dp(5), paint);
+    }
