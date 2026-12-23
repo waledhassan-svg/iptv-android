@@ -3,6 +3,7 @@ package tv.iptv.player;
 import android.app.Activity;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.Gravity;
@@ -10,9 +11,7 @@ import android.view.KeyEvent;
 import android.view.View;
 import android.widget.FrameLayout;
 import android.widget.TextView;
-
-import org.json.JSONArray;
-import org.json.JSONObject;
+import android.widget.Toast;
 
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -21,9 +20,9 @@ import java.util.List;
 import java.util.Locale;
 
 public class MainActivity extends Activity {
-    private static final String[] TABS = {"Search", "Home", "Live TV", "Movies", "Series", "Settings"};
+    private static final String[] TABS = {"البحث", "الرئيسية", "البث المباشر", "الأفلام", "المسلسلات", "الإعدادات"};
     private static final int SEARCH = 0, HOME = 1, LIVE = 2, SETTINGS = 5;
-    private static final int TAB_H = 72;
+    private static final int TAB_H = 74;
 
     private FrameLayout content, stackLayer;
     private TabBar tabs;
@@ -41,91 +40,107 @@ public class MainActivity extends Activity {
     private final Runnable toastHide = () -> toastView.animate().alpha(0f).setDuration(Ui.ms(260)).start();
     private final Runnable tick = new Runnable() {
         @Override public void run() {
-            clock.setText(new SimpleDateFormat("HH:mm", Locale.ROOT).format(new Date()));
+            clock.setText(new SimpleDateFormat("hh:mm a", Locale.US).format(new Date()));
             App.ui.postDelayed(this, 20000);
         }
     };
 
     @Override
     protected void onCreate(Bundle saved) {
+        Thread.setDefaultUncaughtExceptionHandler((t, e) -> {
+            Log.e("WaledTV", "Crash: ", e);
+            runOnUiThread(() -> Toast.makeText(getApplicationContext(), "خطأ: " + e.getClass().getSimpleName() + " - " + e.getMessage(), Toast.LENGTH_LONG).show());
+        });
         super.onCreate(saved);
-        App.init(this);
-        getWindow().setBackgroundDrawable(new ColorDrawable(Ui.BG));
-        immersive();
+        try {
+            App.init(this);
+            getWindow().setBackgroundDrawable(new ColorDrawable(Ui.BG));
+            immersive();
 
-        FrameLayout root = new FrameLayout(this);
-        content = new FrameLayout(this);
-        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
-        lp.topMargin = App.dp(TAB_H);
-        root.addView(content, lp);
+            FrameLayout root = new FrameLayout(this);
+            content = new FrameLayout(this);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, -1);
+            lp.topMargin = App.dp(TAB_H);
+            root.addView(content, lp);
 
-        tabs = new TabBar(this, TABS);
-        tabs.listener = new TabBar.Listener() {
-            @Override public void onTab(int index) {
-                App.ui.removeCallbacks(tabSwitch);
-                App.ui.postDelayed(tabSwitch, 130);
+            tabs = new TabBar(this, TABS);
+            tabs.listener = new TabBar.Listener() {
+                @Override public void onTab(int index) {
+                    App.ui.removeCallbacks(tabSwitch);
+                    App.ui.postDelayed(tabSwitch, 130);
+                }
+
+                @Override public void onEnter() {
+                    App.ui.removeCallbacks(tabSwitch);
+                    showTab(tabs.current(), true);
+                    focusContent();
+                }
+            };
+            root.addView(tabs, new FrameLayout.LayoutParams(-1, App.dp(TAB_H)));
+
+            clock = Ui.text(this, 14f, Ui.GOLD_BRIGHT, Ui.BOLD);
+            lp = new FrameLayout.LayoutParams(-2, App.dp(TAB_H), Gravity.END);
+            lp.rightMargin = App.dp(Ui.EDGE);
+            clock.setGravity(Gravity.CENTER_VERTICAL);
+            root.addView(clock, lp);
+
+            status = Ui.text(this, 12f, Ui.TEXT3, Ui.REG);
+            lp = new FrameLayout.LayoutParams(-2, App.dp(TAB_H), Gravity.START);
+            lp.leftMargin = App.dp(Ui.EDGE);
+            status.setGravity(Gravity.CENTER_VERTICAL);
+            root.addView(status, lp);
+
+            stackLayer = new FrameLayout(this);
+            stackLayer.setVisibility(View.INVISIBLE);
+            root.addView(stackLayer, new FrameLayout.LayoutParams(-1, -1));
+
+            gate = new Gate(this);
+            root.addView(gate.view, new FrameLayout.LayoutParams(-1, -1));
+
+            player = new PlayerController(this);
+            root.addView(player.view, new FrameLayout.LayoutParams(-1, -1));
+
+            sheet = new Sheet(this);
+            root.addView(sheet.layer, new FrameLayout.LayoutParams(-1, -1));
+
+            toastView = Ui.text(this, 13.5f, Ui.TEXT, Ui.MED);
+            GradientDrawable pill = new GradientDrawable();
+            pill.setColor(0xF0141821);
+            pill.setStroke(App.dp(1), Ui.GOLD);
+            pill.setCornerRadius(App.dp(20));
+            toastView.setBackground(pill);
+            toastView.setPadding(App.dp(20), App.dp(11), App.dp(20), App.dp(11));
+            toastView.setAlpha(0f);
+            lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            lp.bottomMargin = App.dp(Ui.EDGE_V + 10);
+            root.addView(toastView, lp);
+
+            setContentView(root);
+            buildScreens();
+            tick.run();
+
+            if (App.signedIn()) {
+                enter();
+            } else {
+                setAppVisible(false);
+                gate.showSignIn();
             }
-
-            @Override public void onEnter() {
-                App.ui.removeCallbacks(tabSwitch);
-                showTab(tabs.current(), true);
-                focusContent();
-            }
-        };
-        root.addView(tabs, new FrameLayout.LayoutParams(-1, App.dp(TAB_H)));
-
-        clock = Ui.text(this, 14f, Ui.TEXT2, Ui.MED);
-        lp = new FrameLayout.LayoutParams(-2, App.dp(TAB_H), Gravity.END);
-        lp.rightMargin = App.dp(Ui.EDGE);
-        clock.setGravity(Gravity.CENTER_VERTICAL);
-        root.addView(clock, lp);
-
-        status = Ui.text(this, 12f, Ui.TEXT3, Ui.REG);
-        lp = new FrameLayout.LayoutParams(-2, App.dp(TAB_H), Gravity.START);
-        lp.leftMargin = App.dp(Ui.EDGE);
-        status.setGravity(Gravity.CENTER_VERTICAL);
-        root.addView(status, lp);
-
-        stackLayer = new FrameLayout(this);
-        stackLayer.setVisibility(View.INVISIBLE);
-        root.addView(stackLayer, new FrameLayout.LayoutParams(-1, -1));
-
-        gate = new Gate(this);
-        root.addView(gate.view, new FrameLayout.LayoutParams(-1, -1));
-
-        player = new PlayerController(this);
-        root.addView(player.view, new FrameLayout.LayoutParams(-1, -1));
-
-        sheet = new Sheet(this);
-        root.addView(sheet.layer, new FrameLayout.LayoutParams(-1, -1));
-
-        toastView = Ui.text(this, 13.5f, Ui.TEXT, Ui.MED);
-        GradientDrawable pill = new GradientDrawable();
-        pill.setColor(0xF02A2A31);
-        pill.setCornerRadius(App.dp(20));
-        toastView.setBackground(pill);
-        toastView.setPadding(App.dp(20), App.dp(11), App.dp(20), App.dp(11));
-        toastView.setAlpha(0f);
-        lp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        lp.bottomMargin = App.dp(Ui.EDGE_V + 10);
-        root.addView(toastView, lp);
-
-        setContentView(root);
-        buildScreens();
-        tick.run();
-
-        if (App.signedIn()) {
-            enter();
-        } else {
-            setAppVisible(false);
-            gate.showSignIn();
+        } catch (Throwable e) {
+            Toast.makeText(this, "Startup Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
 
     private void immersive() {
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
-                | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        try {
+            if (Build.VERSION.SDK_INT >= 19) {
+                getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+            } else {
+                getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LOW_PROFILE);
+            }
+        } catch (Throwable ignored) {}
     }
 
     @Override
@@ -137,7 +152,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onStop() {
         super.onStop();
-        player.onStop();
+        if (player != null) player.onStop();
     }
 
     @Override
@@ -146,8 +161,6 @@ public class MainActivity extends Activity {
         if (player != null) player.destroy();
         super.onDestroy();
     }
-
-    // ------------------------------------------------------------ start-up
 
     private void buildScreens() {
         content.removeAllViews();
@@ -184,19 +197,12 @@ public class MainActivity extends Activity {
         tabs.requestFocus();
     }
 
-    /** Home calls this once its rails are filled so focus can start in the content, not on the tab bar. */
     void contentReady() {
         if (!focusWhenReady) return;
         focusWhenReady = false;
         if (tabs.isFocused() && tab == HOME && stack.isEmpty() && !player.active() && !gate.visible()) focusContent();
-        // Ask once which languages matter; with 100,000+ titles in 30 languages this is what makes Home relevant.
-        if (!App.prefs.getBoolean("asked_langs", false) && !player.active() && !gate.visible()) {
-            App.prefs.edit().putBoolean("asked_langs", true).apply();
-            App.ui.postDelayed(() -> { if (!player.active() && !sheet.visible()) groupSheet(false); }, 600);
-        }
     }
 
-    /** Multi-select of live regions or movie/series languages. An empty selection means everything. */
     void groupSheet(final boolean live) {
         App.bg(() -> {
             final List<Group> groups = App.db.groups(live);
@@ -208,7 +214,7 @@ public class MainActivity extends Activity {
         final String key = live ? "region_on" : "lang_on";
         final java.util.Set<String> on = new java.util.HashSet<>(App.prefs.getStringSet(key, new java.util.HashSet<String>()));
         List<Sheet.Option> o = new ArrayList<>();
-        Sheet.Option all = new Sheet.Option(live ? "All Regions" : "All Languages", null, on.isEmpty() ? Glyph.CHECK : Glyph.NONE,
+        Sheet.Option all = new Sheet.Option(live ? "كل المناطق" : "كل اللغات", null, on.isEmpty() ? Glyph.CHECK : Glyph.NONE,
                 () -> setGroups(live, groups, new java.util.HashSet<String>()));
         all.keep = true;
         o.add(all);
@@ -222,9 +228,7 @@ public class MainActivity extends Activity {
             o.add(opt);
         }
         if (fresh) {
-            sheet.show(live ? "Live TV Regions" : "Languages",
-                    live ? "Tick the regions to show in Live TV. Press Back when done."
-                            : "Tick what Movies and Series should show. Press Back when done. Change it any time in Settings.", o, 0);
+            sheet.show(live ? "مناطق البث المباشر" : "اللغات", "اختر الفئات التي تريد عرضها ثم اضغط رجوع.", o, 0);
         } else {
             sheet.update(o);
         }
@@ -239,7 +243,6 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** Home shortcut: jump to Live TV with a category already open. */
     void openLive(String categoryId) {
         ((LiveScreen) screens[LIVE]).openCategory(categoryId);
         App.ui.removeCallbacks(tabSwitch);
@@ -256,16 +259,15 @@ public class MainActivity extends Activity {
         return App.prefs.getString("live_fmt", App.prefs.getBoolean("acct_ts", true) ? "ts" : "m3u8");
     }
 
-    /** Downloads the catalogue. Blocking shows a full-screen progress state; otherwise it runs quietly. */
     void sync(final boolean blocking) {
         if (syncing) return;
         syncing = true;
         final int g = Xtream.epoch;
         if (blocking) {
             setAppVisible(false);
-            gate.showProgress("Loading your library", "Connecting…");
+              gate.showProgress("جاري تحميل القنوات والأفلام", "جاري الاتصال بالسيرفر...");
         } else {
-            status.setText("Updating library…");
+            status.setText("جاري التحديث...");
         }
         App.net(() -> {
             String error = null;
@@ -280,7 +282,7 @@ public class MainActivity extends Activity {
                 App.db.applyGroups();
             } catch (Exception e) {
                 Log.w(Xtream.TAG, "sync failed: " + e);
-                error = "The server did not answer. Check your connection and try again.";
+                error = "تعذر الاتصال بالسيرفر. تأكد من الإنترنت وحاول مرة أخرى.";
             }
             final String failed = error;
             App.main(() -> {
@@ -291,11 +293,11 @@ public class MainActivity extends Activity {
                     Epg.clear();
                     dataChanged();
                     if (blocking) showApp();
-                    else toast("Library updated");
+                    else toast("تم تحديث المكتبة");
                 } else if (blocking) {
-                    gate.showFailure("Could not load your library", failed);
+                    gate.showFailure("تعذر تحميل المكتبة", failed);
                 } else {
-                    toast("Library update failed");
+                    toast("فشل تحديث المكتبة");
                     dataChanged();
                 }
             });
@@ -304,7 +306,6 @@ public class MainActivity extends Activity {
 
     void signOut() {
         if (player.active()) player.close();
-        // A sync still running belongs to the account being left; it must not write or report anything more.
         Xtream.epoch++;
         syncing = false;
         status.setText("");
@@ -315,8 +316,6 @@ public class MainActivity extends Activity {
         setAppVisible(false);
         gate.showSignIn();
     }
-
-    // ----------------------------------------------------------- navigation
 
     private Screen current() { return stack.isEmpty() ? (tab >= 0 ? screens[tab] : null) : stack.get(stack.size() - 1); }
 
@@ -333,7 +332,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** The player hides everything beneath it so the GPU only composites video. */
     void setAppVisible(boolean visible) {
         appVisible = visible;
         applyLayers();
@@ -414,7 +412,6 @@ public class MainActivity extends Activity {
         }).start();
     }
 
-    /** Marks every screen stale and reloads the ones on screen. */
     void dataChanged() {
         for (Screen s : screens) {
             s.dirty = true;
@@ -432,8 +429,6 @@ public class MainActivity extends Activity {
         }
     }
 
-    // ---------------------------------------------------------------- actions
-
     void toast(String text) {
         toastView.setText(text);
         toastView.animate().cancel();
@@ -447,8 +442,8 @@ public class MainActivity extends Activity {
         App.bg(() -> {
             App.db.setFav(it.kind, it.id, on);
             App.main(() -> {
-                String list = it.kind == App.LIVE ? "Favourites" : "My List";
-                toast(on ? "Added to " + list : "Removed from " + list);
+                String list = it.kind == App.LIVE ? "المفضلة" : "قائمتي";
+                toast(on ? "تمت الإضافة إلى " + list : "تمت الإزالة من " + list);
                 dataChanged();
             });
         });
@@ -458,10 +453,10 @@ public class MainActivity extends Activity {
         App.bg(() -> {
             final boolean fav = App.db.isFav(it.kind, it.id);
             App.main(() -> {
-                String list = it.kind == App.LIVE ? "Favourites" : "My List";
+                String list = it.kind == App.LIVE ? "المفضلة" : "قائمتي";
                 List<Sheet.Option> o = new ArrayList<>();
-                o.add(new Sheet.Option(fav ? "Remove from " + list : "Add to " + list, () -> setFav(it, !fav)));
-                o.add(new Sheet.Option("Cancel", null));
+                o.add(new Sheet.Option(fav ? "إزالة من " + list : "إضافة إلى " + list, () -> setFav(it, !fav)));
+                o.add(new Sheet.Option("إلغاء", null));
                 sheet.show(it.name, null, o, 0);
             });
         });
@@ -469,33 +464,32 @@ public class MainActivity extends Activity {
 
     void progMenu(final Prog p) {
         List<Sheet.Option> o = new ArrayList<>();
-        o.add(new Sheet.Option("Remove from Continue Watching", () -> App.bg(() -> {
+        o.add(new Sheet.Option("إزالة من متابعة المشاهدة", () -> App.bg(() -> {
             App.db.removeProg(p);
             App.main(this::dataChanged);
         })));
-        o.add(new Sheet.Option("Cancel", null));
+        o.add(new Sheet.Option("إلغاء", null));
         sheet.show(p.title, null, o, 0);
     }
 
     void categoryMenu(final int kind, final Cat c) {
         if (c.special()) return;
         List<Sheet.Option> o = new ArrayList<>();
-        o.add(new Sheet.Option(c.pinned ? "Unpin from Top" : "Pin to Top", () -> App.bg(() -> {
+        o.add(new Sheet.Option(c.pinned ? "إلغاء التثبيت" : "تثبيت في الأعلى", () -> App.bg(() -> {
             App.db.setCatFlags(kind, c.id, false, !c.pinned);
             App.main(this::dataChanged);
         })));
-        o.add(new Sheet.Option("Hide Category", () -> App.bg(() -> {
+        o.add(new Sheet.Option("إخفاء القسم", () -> App.bg(() -> {
             App.db.setCatFlags(kind, c.id, true, false);
             App.main(() -> {
-                toast("Hidden. Bring it back in Settings.");
+                toast("تم إخفاء القسم.");
                 dataChanged();
             });
         })));
-        o.add(new Sheet.Option("Cancel", null));
-        sheet.show(c.name, "Pinned categories stay at the top of the list.", o, 0);
+        o.add(new Sheet.Option("إلغاء", null));
+        sheet.show(c.name, null, o, 0);
     }
 
-    /** One press from Continue Watching goes straight back into the film or episode. */
     void resume(final Prog p) {
         if (p.kind == App.VOD) {
             App.bg(() -> {
@@ -513,7 +507,7 @@ public class MainActivity extends Activity {
             });
             return;
         }
-        toast("Loading…");
+        toast("جاري التحميل...");
         App.net(() -> {
             Item found = App.db.item(App.SERIES, p.sid);
             if (found == null) {
@@ -527,12 +521,11 @@ public class MainActivity extends Activity {
             Details d = null;
             try {
                 d = Xtream.details(series);
-            } catch (Exception ignored) {
-            }
+            } catch (Exception ignored) {}
             final Details details = d;
             App.main(() -> {
                 if (details == null) {
-                    toast("Could not load this series");
+                    toast("تعذر تحميل المسلسل");
                     return;
                 }
                 for (int i = 0; i < details.episodes.size(); i++) {
@@ -546,53 +539,8 @@ public class MainActivity extends Activity {
         });
     }
 
-    // ------------------------------------------------------------------- keys
-
     private void back() {
-        if (sheet.visible()) {
-            sheet.hide();
-            return;
-        }
-        if (player.active()) {
-            player.onBack();
-            return;
-        }
-        if (gate.visible()) {
-            finish();
-            return;
-        }
-        if (!stack.isEmpty()) {
-            if (!current().onBack()) pop();
-            return;
-        }
-        if (!tabs.isFocused()) {
-            Screen s = current();
-            if (s == null || !s.onBack()) tabs.requestFocus();
-            return;
-        }
-        if (tab != HOME) {
-            tabs.setCurrent(HOME, true);
-            App.ui.removeCallbacks(tabSwitch);
-            showTab(HOME, true);
-            return;
-        }
-        long now = System.currentTimeMillis();
-        if (now - backAt < 2500) {
-            finish();
-        } else {
-            backAt = now;
-            toast("Press Back again to exit");
-        }
-    }
-
-    @Override
-    public boolean dispatchKeyEvent(KeyEvent e) {
-        int code = e.getKeyCode();
-        if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
-            if (e.getAction() == KeyEvent.ACTION_UP && !e.isCanceled()) back();
-            return true;
-        }
-        if (player.active() && !sheet.visible() && player.onKey(e)) return true;
-        return super.dispatchKeyEvent(e);
-    }
-}
+        if (sheet.visible()) { sheet.hide(); return; }
+        if (player.active()) { player.onBack(); return; }
+        if (gate.visible()) { finish(); return; }
+        if (!stack.isEmpty()) { if (!current().onBack()) pop(); return; }
