@@ -10,6 +10,19 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Restore clean PlayerController and apply KitKat + Seek fixes
+        shell: pwsh
+        run: |
+          $firstCommit = (git rev-list --max-parents=0 HEAD)
+          git checkout $firstCommit -- android/src/tv/iptv/player/PlayerController.java
+          $p = Get-Content "android/src/tv/iptv/player/PlayerController.java" -Raw
+          $p = $p -replace 'x\.seekTo\(start, MediaPlayer\.SEEK_CLOSEST_SYNC\)', 'x.seekTo((int) start)'
+          $p = $p -replace 'p\.seekTo\(seekTarget, MediaPlayer\.SEEK_CLOSEST\)', 'p.seekTo((int) seekTarget)'
+          $p = $p -replace 'long step = repeat < 8 \? 10000', 'long step = repeat < 8 ? 15000'
+          Set-Content -Path "android/src/tv/iptv/player/PlayerController.java" -Value $p -Encoding UTF8
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
