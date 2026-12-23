@@ -6,7 +6,9 @@ import android.os.Handler;
 import android.os.Looper;
 
 import java.text.Normalizer;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Date;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -21,10 +23,8 @@ final class App {
     static Db db;
     static final Handler ui = new Handler(Looper.getMainLooper());
     static final ExecutorService io = Executors.newFixedThreadPool(4);
-    /** Network calls can block for a full timeout; they get their own threads so DB loads on io never wait behind them. */
     static final ExecutorService netIo = Executors.newFixedThreadPool(3);
 
-    /** Screens register here to be told when the library or personal data changed. */
     interface DataListener { void onDataChanged(); }
     private static final ArrayList<DataListener> listeners = new ArrayList<>();
 
@@ -43,7 +43,6 @@ final class App {
 
     static void bg(Runnable r) { io.execute(r); }
 
-    /** For work that talks to the network (sync, details, sign-in, pairing). */
     static void net(Runnable r) { netIo.execute(r); }
 
     static void main(Runnable r) { ui.post(r); }
@@ -58,16 +57,24 @@ final class App {
         return prefs.getString("server", "").length() > 0 && prefs.getString("user", "").length() > 0;
     }
 
-    /** Lower-cased, accent-stripped form used for search matching. */
+    /** Arabic-friendly and accent-stripped normalization for search matching. */
     static String norm(String s) {
         if (s == null) return "";
         String lower = s.toLowerCase(Locale.ROOT);
-        boolean ascii = true;
-        for (int i = 0; i < lower.length(); i++) {
-            if (lower.charAt(i) > 127) { ascii = false; break; }
-        }
-        if (ascii) return lower;
-        return Normalizer.normalize(lower, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        String nfd = Normalizer.normalize(lower, Normalizer.Form.NFD).replaceAll("\\p{M}+", "");
+        // Normalize Arabic characters (alef variants, yaa, taa marbuta, tashkeel)
+        nfd = nfd.replaceAll("[\\u064B-\\u065F\\u0670]", "");
+        nfd = nfd.replace('أ', 'ا').replace('إ', 'ا').replace('آ', 'ا');
+        nfd = nfd.replace('ى', 'ي').replace('ة', 'ه').replace('ؤ', 'و').replace('ئ', 'ي');
+        return nfd;
+    }
+
+    static String expDateText() {
+        long exp = prefs.getLong("acct_exp", 0L);
+        String user = prefs.getString("user", "");
+        if (exp <= 0) return "المستخدم: " + user + "  |  الاشتراك: مفتوح / غير محدد";
+        String date = new SimpleDateFormat("yyyy-MM-dd", Locale.US).format(new Date(exp * 1000L));
+        return "المستخدم: " + user + "  |  تاريخ انتهاء وتجديد الاشتراك: " + date;
     }
 
     static String clock(long ms) {
