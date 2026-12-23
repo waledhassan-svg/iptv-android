@@ -18,7 +18,7 @@ import android.widget.TextView;
 
 import java.util.List;
 
-/** Text fields that follow the app's focus rule: the focused control is solid white. */
+/** Text fields with luxury gold focus border and full Arabic keyboard support. */
 final class Field {
     private Field() {}
 
@@ -26,18 +26,20 @@ final class Field {
         final EditText e = new EditText(c);
         e.setSingleLine(true);
         e.setHint(hint);
-        e.setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.sp(15f));
+        e.setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.sp(16f));
         e.setPadding(App.dp(20), 0, App.dp(20), 0);
-        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
-        // The "visible password" input type switches to monospace; set the typeface afterwards.
-        e.setTypeface(Ui.REG);
+        // Standard text input so Arabic & English keyboards work properly
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+        e.setTypeface(Ui.MED);
         e.setImeOptions(action | EditorInfo.IME_FLAG_NO_EXTRACT_UI | EditorInfo.IME_FLAG_NO_FULLSCREEN);
         final GradientDrawable bg = new GradientDrawable();
-        bg.setCornerRadius(App.dp(22));
+        bg.setCornerRadius(App.dp(14));
+        bg.setStroke(App.dp(2), Ui.GOLD);
         e.setBackground(bg);
         final Runnable style = () -> {
             boolean f = e.isFocused();
-            bg.setColor(f ? Ui.FOCUS : Ui.FILL_HI);
+            bg.setColor(f ? Ui.GOLD : Ui.FILL_HI);
+            bg.setStroke(App.dp(2), f ? Ui.GOLD_BRIGHT : Ui.GOLD);
             e.setTextColor(f ? Ui.ON_FOCUS : Ui.TEXT);
             e.setHintTextColor(f ? Ui.ON_FOCUS2 : Ui.TEXT3);
         };
@@ -60,7 +62,7 @@ final class Field {
     }
 }
 
-/** Search across channels, movies and series; results update as you type. */
+/** Search across channels, movies and series in Arabic and English. */
 final class SearchScreen extends Screen {
     private EditText field;
     private VScroll scroll;
@@ -77,7 +79,7 @@ final class SearchScreen extends Screen {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setClipChildren(false);
 
-        field = Field.make(a, "Search channels, movies and series", EditorInfo.IME_ACTION_SEARCH);
+        field = Field.make(a, "ابحث عن قناة أو فيلم أو مسلسل...", EditorInfo.IME_ACTION_SEARCH);
         field.addTextChangedListener(new TextWatcher() {
             @Override public void beforeTextChanged(CharSequence s, int st, int c, int af) {}
 
@@ -94,9 +96,9 @@ final class SearchScreen extends Screen {
             search();
             return true;
         });
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(App.dp(520), App.dp(44));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(App.dp(560), App.dp(48));
         lp.gravity = Gravity.CENTER_HORIZONTAL;
-        lp.topMargin = App.dp(6);
+        lp.topMargin = App.dp(8);
         root.addView(field, lp);
 
         FrameLayout body = new FrameLayout(a);
@@ -105,19 +107,19 @@ final class SearchScreen extends Screen {
         column.setOrientation(LinearLayout.VERTICAL);
         column.setClipChildren(false);
         column.setPadding(0, 0, 0, App.dp(Ui.EDGE_V + 8));
-        channels = new Rail(a, "Channels", Rail.CHANNELS, scroll);
-        movies = new Rail(a, "Movies", Rail.POSTERS, scroll);
-        series = new Rail(a, "Series", Rail.POSTERS, scroll);
+        channels = new Rail(a, "القنوات (Channels)", Rail.CHANNELS, scroll);
+        movies = new Rail(a, "الأفلام (Movies)", Rail.POSTERS, scroll);
+        series = new Rail(a, "المسلسلات (Series)", Rail.POSTERS, scroll);
         column.addView(channels.box, new LinearLayout.LayoutParams(-1, -2));
         column.addView(movies.box, new LinearLayout.LayoutParams(-1, -2));
         column.addView(series.box, new LinearLayout.LayoutParams(-1, -2));
         scroll.setContent(column);
         body.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
-        hint = Ui.text(a, 14f, Ui.TEXT3, Ui.REG);
+        hint = Ui.text(a, 15f, Ui.TEXT2, Ui.REG);
         hint.setGravity(Gravity.CENTER);
         hint.setLineSpacing(App.dp(6), 1f);
-        hint.setText("Press OK to type.\nYou can also dictate with the microphone key on the keyboard.");
+        hint.setText("اكتب اسم القناة أو الفيلم أو المسلسل بالعربية أو الإنجليزية.");
         body.addView(hint, new FrameLayout.LayoutParams(-1, -1));
         lp = new LinearLayout.LayoutParams(-1, 0, 1f);
         lp.topMargin = App.dp(6);
@@ -128,7 +130,6 @@ final class SearchScreen extends Screen {
     @Override
     View entry() { return field; }
 
-    /** Coming down from the tab bar means "I want to type", so open the keyboard straight away. */
     @Override
     void entered() {
         if (field.isFocused()) App.ui.postDelayed(() -> { if (visible && field.isFocused()) Field.keyboard(field, true); }, 120);
@@ -138,10 +139,7 @@ final class SearchScreen extends Screen {
     void onHide() { if (field != null) Field.keyboard(field, false); }
 
     @Override
-    void refresh() {
-        // Favourites and progress do not change search results, so there is nothing to reload here.
-        dirty = false;
-    }
+    void refresh() { dirty = false; }
 
     private void search() {
         final String q = field.getText().toString().trim();
@@ -151,7 +149,7 @@ final class SearchScreen extends Screen {
             movies.set(new java.util.ArrayList<Item>(), false);
             series.set(new java.util.ArrayList<Item>(), false);
             scroll.reset();
-            hint.setText("Press OK to type.\nYou can also dictate with the microphone key on the keyboard.");
+            hint.setText("اكتب اسم القناة أو الفيلم أو المسلسل بالعربية أو الإنجليزية.");
             hint.setVisibility(View.VISIBLE);
             return;
         }
@@ -166,7 +164,7 @@ final class SearchScreen extends Screen {
                 lost |= series.set(se, false);
                 scroll.reset();
                 boolean none = ch.isEmpty() && mv.isEmpty() && se.isEmpty();
-                hint.setText("No results for “" + q + "”.");
+                hint.setText("لا توجد نتائج مطابقة لـ \"" + q + "\".");
                 hint.setVisibility(none ? View.VISIBLE : View.GONE);
                 if (lost) field.requestFocus();
             });
