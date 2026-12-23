@@ -711,3 +711,4 @@ final class Btn extends View {
         }
         c.drawText(label, x, getHeight() / 2f + App.dp(5), paint);
     }
+}
