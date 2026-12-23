@@ -263,3 +263,222 @@ final class PosterCell extends View {
             float x = App.dp(7), y = App.dp(7), h = App.dp(17);
             bar.setColor(Ui.GOLD);
            
+ c.drawRoundRect(x, y, x + tagW + App.dp(10), y + h, App.dp(5), App.dp(5), bar);
+            c.drawText(tag, x + App.dp(5), y + App.dp(12.5f), tagPaint);
+        }
+        if (progress >= 0) {
+            float pad = App.dp(8), th = App.dp(4), y = art.bottom - pad - th;
+            bar.setColor(0x88000000);
+            c.drawRoundRect(pad, y, art.right - pad, y + th, th, th, bar);
+            bar.setColor(Ui.GOLD_BRIGHT);
+            c.drawRoundRect(pad, y, pad + (art.width() - 2 * pad) * Math.max(0.03f, progress), y + th, th, th, bar);
+        }
+        if (focus > 0.01f) {
+            ring.setColor(Ui.alpha(Ui.GOLD_BRIGHT, focus));
+            c.drawRoundRect(art, radius, radius, ring);
+        }
+        titlePaint.setColor(Ui.mix(Ui.TEXT, Ui.GOLD_BRIGHT, focus));
+        c.drawText(shown, 0, art.bottom + App.dp(18), titlePaint);
+        if (twoLine && !shownSub.isEmpty()) c.drawText(shownSub, 0, art.bottom + App.dp(35), subPaint);
+    }
+}
+
+final class TileCell extends View {
+    static final int LABEL = 28;
+    private final Pic pic = new Pic(this, false);
+    private final RectF art = new RectF(), logo = new RectF();
+    private final TextPaint titlePaint = Ui.paint(13.5f, Ui.BOLD, Ui.TEXT);
+    private final TextPaint holdPaint = Ui.paint(14f, Ui.BOLD, Ui.GOLD_BRIGHT);
+    private final Paint fill = Ui.fill(Ui.FILL);
+    private final Paint border = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float radius = App.dp(11);
+    private String title = "", shown = "", shownHold = "";
+    private float focus;
+
+    TileCell(Context c) {
+        super(c);
+        border.setStyle(Paint.Style.STROKE);
+        border.setStrokeWidth(App.dp(1.2f));
+        border.setColor(Ui.GOLD_DIM);
+        ring.setStyle(Paint.Style.STROKE);
+        ring.setStrokeWidth(App.dp(3f));
+        holdPaint.setTextAlign(Paint.Align.CENTER);
+    }
+
+    void set(String title, String url) {
+        this.title = title == null ? "" : title;
+        fitText();
+        pic.set(url, App.dp(150), App.dp(84));
+        invalidate();
+    }
+
+    void state(float f) {
+        focus = f;
+        float s = 1f + 0.075f * f;
+        setScaleX(s);
+        setScaleY(s);
+        invalidate();
+    }
+
+    private void fitText() {
+        shown = Ui.fit(title, titlePaint, getWidth());
+        shownHold = Ui.fit(title, holdPaint, getWidth() - App.dp(20));
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        art.set(0, 0, w, h - App.dp(LABEL));
+        logo.set(art);
+        logo.inset(w * 0.16f, art.height() * 0.16f);
+        setPivotX(w / 2f);
+        setPivotY(art.height() / 2f);
+        fitText();
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        fill.setColor(Ui.mix(Ui.FILL, Ui.FILL_HI, focus));
+        c.drawRoundRect(art, radius, radius, fill);
+        c.drawRoundRect(art, radius, radius, border);
+        if (pic.has()) pic.fit(c, logo);
+        else if (pic.missing()) c.drawText(shownHold, art.centerX(), art.centerY() + App.dp(5), holdPaint);
+        if (focus > 0.01f) {
+            ring.setColor(Ui.alpha(Ui.GOLD_BRIGHT, focus));
+            c.drawRoundRect(art, radius, radius, ring);
+        }
+        titlePaint.setColor(Ui.mix(Ui.TEXT, Ui.GOLD_BRIGHT, focus));
+        c.drawText(shown, 0, art.bottom + App.dp(18), titlePaint);
+    }
+}
+
+final class RowCell extends View {
+    private final Pic pic = new Pic(this, false);
+    private final RectF box = new RectF(), logo = new RectF();
+    private final TextPaint leadPaint = Ui.paint(12.5f, Ui.REG, Ui.TEXT3);
+    private final TextPaint titlePaint = Ui.paint(15f, Ui.MED, Ui.TEXT);
+    private final TextPaint subPaint = Ui.paint(12.5f, Ui.REG, Ui.TEXT2);
+    private final TextPaint trailPaint = Ui.paint(12.5f, Ui.REG, Ui.TEXT2);
+    private final Paint bg = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint bar = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float radius = App.dp(10);
+    private String lead, title = "", sub = "", trail = "", shown = "", shownSub = "";
+    private final TextPaint dividerPaint = Ui.paint(11f, Ui.BOLD, Ui.GOLD);
+    private boolean hasLogo, selected, dim, divider;
+    private int mark;
+    private float progress = -1, focus;
+
+    RowCell(Context c) {
+        super(c);
+        leadPaint.setTextAlign(Paint.Align.RIGHT);
+        trailPaint.setTextAlign(Paint.Align.RIGHT);
+    }
+
+    void set(String lead, boolean hasLogo, String logoUrl, String title, String sub, String trail, int mark, float progress) {
+        this.lead = lead;
+        this.hasLogo = hasLogo;
+        this.title = title == null ? "" : title;
+        this.sub = sub == null ? "" : sub;
+        this.trail = trail == null ? "" : trail;
+        this.mark = mark;
+        this.progress = progress;
+        divider = false;
+        if (hasLogo) pic.set(logoUrl, App.dp(64), App.dp(36));
+        fitText();
+        invalidate();
+    }
+
+    void setDivider(String text) {
+        set(null, false, null, text == null ? "" : text.toUpperCase(), null, null, Glyph.NONE, -1);
+        divider = true;
+        shown = Ui.fit(title, dividerPaint, getWidth() - App.dp(28));
+    }
+
+    void setDim(boolean dim) { this.dim = dim; }
+
+    void state(float f, boolean selected) {
+        focus = f;
+        this.selected = selected;
+        invalidate();
+    }
+
+    private float textLeft() {
+        float x = App.dp(14);
+        if (lead != null) x += App.dp(30);
+        if (hasLogo) x += App.dp(lead != null ? 64 : 58);
+        return x;
+    }
+
+    private float rightReserve() {
+        float r = App.dp(14);
+        if (mark != Glyph.NONE) r += App.dp(22);
+        if (!trail.isEmpty()) r += trailPaint.measureText(trail) + App.dp(10);
+        if (progress >= 0) r += App.dp(58);
+        return r;
+    }
+
+    private void fitText() {
+        float w = getWidth() - textLeft() - rightReserve();
+        shown = Ui.fit(title, titlePaint, w);
+        shownSub = Ui.fit(sub, subPaint, w);
+    }
+
+    @Override
+    protected void onSizeChanged(int w, int h, int ow, int oh) {
+        box.set(0, App.dp(2), w, h - App.dp(2));
+        fitText();
+        if (divider) shown = Ui.fit(title, dividerPaint, w - App.dp(28));
+    }
+
+    @Override
+    protected void onDraw(Canvas c) {
+        int h = getHeight(), w = getWidth();
+        if (divider) {
+            c.drawText(shown, App.dp(14), h - App.dp(12), dividerPaint);
+            return;
+        }
+        int base = selected ? Ui.SELECTED : 0;
+        int color = Ui.mix(base, Ui.GOLD, focus);
+        if ((color >>> 24) != 0) {
+            bg.setColor(color);
+            c.drawRoundRect(box, radius, radius, bg);
+        }
+        float x = App.dp(14), cy = h / 2f;
+        if (lead != null) {
+            leadPaint.setColor(Ui.mix(Ui.TEXT3, Ui.ON_FOCUS2, focus));
+            c.drawText(lead, x + App.dp(24), cy + App.dp(4.5f), leadPaint);
+            x += App.dp(34);
+        }
+        if (hasLogo) {
+            logo.set(x, cy - App.dp(16), x + App.dp(50), cy + App.dp(16));
+            pic.fit(c, logo);
+        }
+        float tx = textLeft();
+        int main = dim ? Ui.TEXT3 : Ui.TEXT;
+        titlePaint.setColor(Ui.mix(main, Ui.ON_FOCUS, focus));
+        if (shownSub.isEmpty()) {
+            c.drawText(shown, tx, cy + App.dp(5.2f), titlePaint);
+        } else {
+            c.drawText(shown, tx, cy - App.dp(2.5f), titlePaint);
+            subPaint.setColor(Ui.mix(Ui.TEXT2, Ui.ON_FOCUS2, focus));
+            c.drawText(shownSub, tx, cy + App.dp(14.5f), subPaint);
+        }
+        float rx = w - App.dp(14);
+        if (mark != Glyph.NONE) {
+            float size = App.dp(14);
+            Glyph.draw(c, mark, rx - size, cy - size / 2f, size, Ui.mix(Ui.TEXT2, Ui.ON_FOCUS, focus));
+            rx -= App.dp(22);
+        }
+        if (!trail.isEmpty()) {
+            trailPaint.setColor(Ui.mix(Ui.TEXT2, Ui.ON_FOCUS2, focus));
+            c.drawText(trail, rx, cy + App.dp(4.5f), trailPaint);
+            rx -= trailPaint.measureText(trail) + App.dp(10);
+        }
+        if (progress >= 0) {
+            float bw = App.dp(48), th = App.dp(3);
+            bar.setColor(Ui.mix(0x33FFFFFF, 0x33000000, focus));
+            c.drawRoundRect(rx - bw, cy - th / 2f, rx, cy + th / 2f, th, th, bar);
+            bar.setColor(Ui.mix(Ui.GOLD_BRIGHT, Ui.ON_FOCUS, focus));
+            c.drawRoundRect(rx - bw, cy - th / 2f, rx - bw + bw * progress, cy + th / 2f, th, th, bar);
+        }
+    }
