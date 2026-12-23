@@ -262,7 +262,4 @@ final class PosterCell extends View {
         if (tagW > 0 && pic.has()) {
             float x = App.dp(7), y = App.dp(7), h = App.dp(17);
             bar.setColor(Ui.GOLD);
-            c.drawRoundRect(x, y, x + tagW + App.dp(10), y + h, App.dp(5), App.dp(5), bar);
-            c.drawText(tag, x + App.dp(5), y + App.dp(12.5f), tagPaint);
-        }
-     
+           
