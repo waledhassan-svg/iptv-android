@@ -1,4 +1,4 @@
-
+$ErrorActionPreference = "Stop"
 
 $ProjectRoot = Split-Path -Parent $MyInvocation.MyCommand.Path
 $AndroidDir  = Join-Path $ProjectRoot "android"
@@ -135,8 +135,8 @@ if (Test-Path $UnalignedApk) { Remove-Item -Force $UnalignedApk }
     --manifest (Join-Path $AndroidDir "AndroidManifest.xml") `
     -I $AndroidJar `
     --java (Join-Path $BuildDir "gen") `
-    --min-sdk-version 19 `
-    --target-sdk-version 35 `
+    --min-sdk-version 16 `
+    --target-sdk-version 22 `
     --version-code 2 `
     --version-name "2.0.0" `
     --auto-add-overlay `
@@ -161,7 +161,7 @@ if ($LASTEXITCODE -ne 0) { throw "jar packaging failed with exit code $LASTEXITC
 # Convert bytecode to DEX
 Write-Host "[7/8] Converting JVM classes to Dalvik DEX with d8..."
 $DexDir = Join-Path $BuildDir "dex"
-& $D8 --min-api 19 --lib $AndroidJar --output $DexDir $ClassesJar
+& $D8 --min-api 16 --lib $AndroidJar --output $DexDir $ClassesJar
 if ($LASTEXITCODE -ne 0) { throw "d8 dexing failed with exit code $LASTEXITCODE" }
 
 $ClassesDex = Join-Path $DexDir "classes.dex"
@@ -205,7 +205,7 @@ $FinalApk = Join-Path $DistDir "WaledTV.apk"
     --key-pass pass:iptv-local-key `
     --v1-signing-enabled true `
     --v2-signing-enabled true `
-    --v3-signing-enabled true `
+    --v3-signing-enabled false `
     --out $FinalApk `
     $AlignedApk
 if ($LASTEXITCODE -ne 0) { throw "apksigner sign failed with exit code $LASTEXITCODE" }
