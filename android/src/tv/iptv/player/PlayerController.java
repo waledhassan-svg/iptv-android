@@ -237,4 +237,4 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
         channels = list;
         index = Math.max(0, Math.min(at, list.size() - 1));
         group = groupName == null ? "" : groupName;
-       
+        previousId = -1;
