@@ -13,22 +13,57 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Fix KitKat 4.4.4 compatibility and targetSdk 26
+      - name: Apply All Waled TV Fixes Automatically
         shell: pwsh
         run: |
           $firstCommit = (git rev-list --max-parents=0 HEAD)
           git checkout $firstCommit -- android/src/tv/iptv/player/Cells.java android/src/tv/iptv/player/PlayerController.java
+
+          # 1. Android 4.4.4 (JAC TV) + Android 14/15 Phones Compatibility
           (Get-Content "android/AndroidManifest.xml" -Raw) -replace 'targetSdkVersion="\d+"', 'targetSdkVersion="26"' | Set-Content "android/AndroidManifest.xml" -Encoding UTF8
           (Get-Content "build-apk.ps1" -Raw) -replace '--target-sdk-version \d+', '--target-sdk-version 26' | Set-Content "build-apk.ps1" -Encoding UTF8
+
+          # 2. Cells.java: Gold Luxury Frames + Larger Text + KitKat 4.4.4 StaticLayout
           $c = Get-Content "android/src/tv/iptv/player/Cells.java" -Raw
           $c = $c -replace 'StaticLayout\.Builder\.obtain\(title, 0, title\.length\(\), holdPaint, w\)\s*\.setAlignment\(Layout\.Alignment\.ALIGN_CENTER\)\.setMaxLines\(4\)\s*\.setEllipsize\(TextUtils\.TruncateAt\.END\)\.build\(\)', 'new StaticLayout(title, holdPaint, w, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false)'
           $c = $c -replace 'StaticLayout\.Builder\.obtain\(plot, 0, plot\.length\(\), plotPaint, Math\.max\(1, getWidth\(\)\)\)\s*\.setMaxLines\(2\)\.setEllipsize\(TextUtils\.TruncateAt\.END\)\.setLineSpacing\(App\.dp\(1\.5f\), 1f\)\.build\(\)', 'new StaticLayout(plot, plotPaint, Math.max(1, getWidth()), Layout.Alignment.ALIGN_NORMAL, 1.05f, 0.0f, false)'
           $c = $c -replace 'Ui\.FOCUS', 'Ui.GOLD_BRIGHT'
+          $c = $c -replace 'Ui\.paint\(13f,', 'Ui.paint(16f,'
+          $c = $c -replace 'Ui\.paint\(12\.5f,', 'Ui.paint(15f,'
+          Set-Content -Path "android/src/tv/iptv/player/Cells.java" -Value $c -Encoding UTF8
+
+          # 3. Rail.java: Extra-Large Cards for TV & Phones
+          if (Test-Path "android/src/tv/iptv/player/Rail.java") {
+            $r = Get-Content "android/src/tv/iptv/player/Rail.java" -Raw
+            $r = $r -replace 'App\.dp\(118\)', 'App.dp(185)'
+            $r = $r -replace 'App\.dp\(177 \+', 'App.dp(275 +'
+            $r = $r -replace 'App\.dp\(162\)', 'App.dp(185)'
+            $r = $r -replace 'App\.dp\(242 \+', 'App.dp(275 +'
+            $r = $r -replace 'App\.dp\(150\)', 'App.dp(215)'
+            $r = $r -replace 'App\.dp\(84 \+', 'App.dp(125 +'
+            $r = $r -replace 'App\.dp\(195\)', 'App.dp(215)'
+            $r = $r -replace 'App\.dp\(112 \+', 'App.dp(125 +'
+            Set-Content -Path "android/src/tv/iptv/player/Rail.java" -Value $r -Encoding UTF8
+          }
+
+          # 4. PlayerController.java: Fix Seek/Rewind/Fast-Forward on Touch & Remote
           $p = Get-Content "android/src/tv/iptv/player/PlayerController.java" -Raw
           $p = $p -replace 'x\.seekTo\(start, MediaPlayer\.SEEK_CLOSEST_SYNC\)', 'x.seekTo((int) start)'
           $p = $p -replace 'p\.seekTo\(seekTarget, MediaPlayer\.SEEK_CLOSEST\)', 'p.seekTo((int) seekTarget)'
           $p = $p -replace 'long step = repeat < 8 \? 10000', 'long step = repeat < 8 ? 15000'
+          $p = $p -replace 'pauseBtn = new Btn\(a, "Pause", Glyph\.PAUSE, this::toggle\);', 'pauseBtn = new Btn(a, "Pause / Play", Glyph.PAUSE, this::toggle);'
+          $p = $p -replace 'row\.addView\(pauseBtn\);', 'row.addView(new Btn(a, "<< -15s", Glyph.NONE, () -> seekBy(-1, 0))); row.addView(pauseBtn); row.addView(new Btn(a, "+15s >>", Glyph.NONE, () -> seekBy(1, 0)));'
           Set-Content -Path "android/src/tv/iptv/player/PlayerController.java" -Value $p -Encoding UTF8
+
+          # 5. Db.java: Direct Arabic & Normalized Search Fix (No Re-index Needed)
+          if (Test-Path "android/src/tv/iptv/player/Db.java") {
+            $d = Get-Content "android/src/tv/iptv/player/Db.java" -Raw
+            $d = $d -replace 'norm LIKE \?', '(norm LIKE ? OR name LIKE ?)'
+            $d = $d -replace 'new String\[\]\{String\.valueOf\(kind\), q\}', 'new String[]{String.valueOf(kind), q, q}'
+            Set-Content -Path "android/src/tv/iptv/player/Db.java" -Value $d -Encoding UTF8
+          }
+
+          # 6. Strip all API 21+ methods across ALL Java files so KitKat 4.4.4 never crashes
           Get-ChildItem "android/src" -Filter "*.java" -Recurse | ForEach-Object {
             $txt = Get-Content $_.FullName -Raw
             $txt = $txt -replace '\.setElevation\([^)]+\);', ';'
@@ -37,8 +72,10 @@ jobs:
             $txt = $txt -replace '\.setStateListAnimator\([^)]+\);', ';'
             $txt = $txt -replace '\.setClipToOutline\([^)]+\);', ';'
             $txt = $txt -replace '\.setOutlineProvider\([^)]+\);', ';'
+            $txt = $txt -replace '\.postInvalidateOnAnimation\(\);', '.invalidate();'
             $txt = $txt -replace 'getColorStateList\(([^,]+),\s*null\)', 'getColorStateList($1)'
             $txt = $txt -replace 'getDrawable\(([^,]+),\s*null\)', 'getDrawable($1)'
+            $txt = $txt -replace 'quitSafely\(\)', 'quit()'
             Set-Content -Path $_.FullName -Value $txt -Encoding UTF8
           }
 
