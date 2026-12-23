@@ -593,3 +593,125 @@ private void releaseNow() {
         ph.post(() -> { releaseNow(); latch.countDown(); });
         try { latch.await(1500, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
    
+private void layoutSurface() {
+        int w = view.getWidth(), h = view.getHeight();
+        if (w == 0 || h == 0) return;
+        int outW = w, outH = h;
+        if (videoW > 0 && videoH > 0 && aspect != 1) {
+            float video = videoW / (float) videoH, screen = w / (float) h;
+            boolean wider = video > screen;
+            if (aspect == 0) {
+                if (wider) outH = Math.round(w / video); else outW = Math.round(h * video);
+            } else {
+                if (wider) outW = Math.round(h * video); else outH = Math.round(w / video);
+            }
+        }
+        FrameLayout.LayoutParams lp = (FrameLayout.LayoutParams) surface.getLayoutParams();
+        if (lp.width != outW || lp.height != outH) {
+            lp.width = outW;
+            lp.height = outH;
+            surface.setLayoutParams(lp);
+        }
+    }
+
+    private void cycleAspect() {
+        aspect = (aspect + 1) % ASPECTS.length;
+        App.prefs.edit().putInt("aspect", aspect).apply();
+        aspectBtn.set("Picture: " + ASPECTS[aspect], Glyph.NONE);
+        layoutSurface();
+        if (mode == LIVE) a.toast("Picture: " + ASPECTS[aspect]);
+    }
+
+    private void tune(int delay) {
+        retries = 0;
+        altFormat = false;
+        message.setVisibility(View.GONE);
+        subtitles.setText("");
+        App.ui.removeCallbacks(markRecent);
+        showBanner();
+        App.ui.removeCallbacks(tuner);
+        if (delay > 0) {
+            spinnerShow(true);
+            App.ui.postDelayed(tuner, delay);
+        } else {
+            openCurrent();
+        }
+    }
+
+    private void openCurrent() {
+        if (mode != LIVE || index >= channels.size()) return;
+        String fmt = a.liveFormat();
+        if (altFormat) fmt = "ts".equals(fmt) ? "m3u8" : "ts";
+        videoW = videoH = 0;
+        open(Xtream.liveUrl(channels.get(index).id, fmt), 0);
+    }
+
+    private void switchTo(int to, int delay) {
+        if (channels.isEmpty()) return;
+        previousId = channels.get(index).id;
+        index = (to % channels.size() + channels.size()) % channels.size();
+        zapList.rebind();
+        if (!zapShown) zapList.select(index, false);
+        tune(delay);
+    }
+
+    private void recall() {
+        if (previousId < 0) { a.toast("لا توجد قناة سابقة"); return; }
+        for (int i = 0; i < channels.size(); i++) {
+            if (channels.get(i).id == previousId) { switchTo(i, 0); return; }
+        }
+    }
+
+    private void showBanner() {
+        if (mode != LIVE || index >= channels.size()) return;
+        Item it = channels.get(index);
+        Epg.want(it.id);
+        banner.set(it, number(index), group);
+        setBanner(true);
+        stay(hideBanner, 5000);
+    }
+
+    private void setBanner(boolean on) {
+        if (on == bannerShown) return;
+        bannerShown = on;
+        banner.animate().alpha(on ? 1f : 0f).translationY(on ? 0 : App.dp(16)).setDuration(on ? 220 : 320)
+                .setInterpolator(Ui.EASE).start();
+    }
+
+    private void setZap(boolean on) {
+        App.ui.removeCallbacks(hideZap);
+        if (on == zapShown) return;
+        zapShown = on;
+        if (on) {
+            setBanner(false);
+            zapList.rebind();
+            zapList.select(index, false);
+            zap.setVisibility(View.VISIBLE);
+            zap.setTranslationX(-App.dp(30));
+            zap.animate().alpha(1f).translationX(0).setDuration(Ui.ms(240)).setInterpolator(Ui.EASE).withEndAction(null).start();
+            zapList.requestFocus();
+            stay(hideZap, 12000);
+            App.ui.postDelayed(zapSweep, 200);
+        } else {
+            if (mode != NONE) view.requestFocus();
+            zap.animate().alpha(0f).translationX(-App.dp(20)).setDuration(Ui.ms(180)).withEndAction(() -> {
+                if (!zapShown) zap.setVisibility(View.GONE);
+            }).start();
+        }
+    }
+
+    private void sweepEpg() {
+        if (!zapShown) return;
+        zapList.each((v, p) -> { if (p < channels.size()) Epg.want(channels.get(p).id); });
+    }
+
+    @Override
+    public void onEpg(long id) {
+        if (mode != LIVE) return;
+        if (index < channels.size() && channels.get(index).id == id && bannerShown) {
+            banner.set(channels.get(index), number(index), group);
+        }
+        if (zapShown) {
+            zapList.each((v, p) -> { if (p < channels.size() && channels.get(p).id == id) zapList.rebind(p); });
+        }
+    
