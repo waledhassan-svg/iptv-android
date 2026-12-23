@@ -715,3 +715,237 @@ private void layoutSurface() {
             zapList.each((v, p) -> { if (p < channels.size() && channels.get(p).id == id) zapList.rebind(p); });
         }
     
+private void liveOptions() {
+        if (index >= channels.size()) return;
+        final Item it = channels.get(index);
+        App.bg(() -> {
+            final boolean fav = App.db.isFav(App.LIVE, it.id);
+            App.main(() -> {
+                if (mode != LIVE) return;
+                List<Sheet.Option> o = new ArrayList<>();
+                o.add(new Sheet.Option(fav ? "إزالة من المفضلة" : "إضافة للمفضلة", () -> a.setFav(it, !fav)));
+                o.add(new Sheet.Option("الصوت (Audio)", null, Glyph.CHEVRON, () -> tracks(true)));
+                o.add(new Sheet.Option("الترجمة (Subtitles)", null, Glyph.CHEVRON, () -> tracks(false)));
+                o.add(new Sheet.Option("حجم الشاشة", ASPECTS[aspect], Glyph.NONE, this::cycleAspect));
+                a.sheet.show(it.name, null, o, 0);
+            });
+        });
+    }
+
+    private void setBar(boolean on) {
+        App.ui.removeCallbacks(hideBar);
+        if (on == barShown) {
+            if (on) stay(hideBar, 5000);
+            return;
+        }
+        barShown = on;
+        if (on) {
+            scrub.set(seekTarget >= 0 ? seekTarget : pos, dur, paused);
+            bar.setVisibility(View.VISIBLE);
+            bar.animate().alpha(1f).translationY(0).setDuration(Ui.ms(220)).setInterpolator(Ui.EASE).withEndAction(null).start();
+            scrub.requestFocus();
+            stay(hideBar, 5000);
+        } else {
+            if (mode != NONE && !a.sheet.visible()) view.requestFocus();
+            bar.animate().alpha(0f).translationY(App.dp(16)).setDuration(Ui.ms(260)).withEndAction(() -> {
+                if (!barShown) bar.setVisibility(View.GONE);
+            }).start();
+        }
+    }
+
+    private void stay(Runnable hider, int ms) {
+        App.ui.removeCallbacks(hider);
+        App.ui.postDelayed(hider, ms);
+    }
+
+    @Override
+    public void toggle() {
+        MediaPlayer p = mp;
+        if (p == null || !prepared) return;
+        try {
+            if (paused) p.start(); else p.pause();
+            paused = !paused;
+        } catch (IllegalStateException ignored) {}
+        scrub.set(seekTarget >= 0 ? seekTarget : pos, dur, paused);
+        if (paused) App.ui.removeCallbacks(hideBar); else stay(hideBar, 5000);
+        if (paused) saveProgress(false);
+    }
+
+    private void jumpBy(long deltaMs) {
+        MediaPlayer p = mp;
+        if (p == null || !prepared) return;
+        try {
+            long total = dur > 0 ? dur : Math.max(0, p.getDuration());
+            long cur = p.getCurrentPosition();
+            long target = Math.max(0, cur + deltaMs);
+            if (total > 3000) target = Math.min(target, total - 2000);
+            seeking = true;
+            seekStarted = SystemClock.uptimeMillis();
+            p.seekTo((int) target);
+            pos = target;
+            scrub.set(pos, total, paused);
+            spinnerShow(true);
+            stay(hideBar, 5000);
+        } catch (Exception ignored) {
+            seeking = false;
+        }
+    }
+
+    @Override
+    public void seekBy(int direction, int repeat) {
+        if (!prepared) return;
+        long step = repeat < 8 ? 15000 : repeat < 30 ? 30000 : repeat < 70 ? 60000 : 180000;
+        long base = seekTarget >= 0 ? seekTarget : pos;
+        long maxDur = dur > 3000 ? dur - 2000 : base + 60000;
+        seekTarget = Math.max(0, Math.min(base + direction * step, maxDur));
+        scrub.set(seekTarget, dur, paused);
+        stay(commitSeek, 450);
+        stay(hideBar, 5000);
+    }
+
+    private void commitSeek() {
+        MediaPlayer p = mp;
+        if (p != null && prepared && seekTarget >= 0) {
+            try {
+                seeking = true;
+                seekStarted = SystemClock.uptimeMillis();
+                p.seekTo((int) seekTarget);
+                pos = seekTarget;
+                spinnerShow(true);
+            } catch (IllegalStateException e) {
+                seeking = false;
+            }
+        }
+        seekTarget = -1;
+        stay(hideBar, 5000);
+    }
+
+    private void nextEpisode() {
+        if (mode != EPISODE || epIndex + 1 >= eps.size()) return;
+        saveProgress(false);
+        startEpisode(epIndex + 1, 0);
+    }
+
+    private static String language(String code, int n) {
+        if (code == null || code.isEmpty() || "und".equals(code)) return "Track " + n;
+        String name = new Locale(code).getDisplayLanguage(Locale.ENGLISH);
+        if (name == null || name.isEmpty() || name.equals(code)) return code.toUpperCase(Locale.ROOT);
+        return name;
+    }
+
+    private void tracks(final boolean audio) {
+        final MediaPlayer p = mp;
+        if (p == null || !prepared) { a.toast("غير متاح بعد"); return; }
+        List<Sheet.Option> o = new ArrayList<>();
+        int chosen = 0;
+        try {
+            MediaPlayer.TrackInfo[] infos = p.getTrackInfo();
+            int current = -1;
+            int[] types = audio ? new int[]{MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO}
+                    : new int[]{MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_TIMEDTEXT, MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_SUBTITLE};
+            for (int t : types) {
+                try {
+                    int s = p.getSelectedTrack(t);
+                    if (s >= 0) current = s;
+                } catch (Exception ignored) {}
+            }
+            final int selected = current;
+            if (!audio) {
+                o.add(new Sheet.Option("إيقاف الترجمة", null, selected < 0 ? Glyph.CHECK : Glyph.NONE, () -> {
+                    try { if (selected >= 0) p.deselectTrack(selected); } catch (Exception ignored) {}
+                    subtitles.setText("");
+                }));
+            }
+            int n = 0;
+            for (int i = 0; i < infos.length; i++) {
+                int type = infos[i].getTrackType();
+                boolean match = false;
+                for (int t : types) if (t == type) match = true;
+                if (!match) continue;
+                n++;
+                final int track = i;
+                if (i == selected) chosen = o.size();
+                o.add(new Sheet.Option(language(infos[i].getLanguage(), n), null, i == selected ? Glyph.CHECK : Glyph.NONE, () -> {
+                    try { p.selectTrack(track); } catch (Exception e) { a.toast("تعذر اختيار هذا المسار"); }
+                }));
+            }
+        } catch (Exception e) {
+            Log.w(Xtream.TAG, "track list failed: " + e.getClass().getSimpleName());
+        }
+        if (o.size() <= (audio ? 0 : 1)) {
+            a.toast(audio ? "لا توجد مسارات صوتية أخرى" : "لا توجد ترجمة متاحة");
+            return;
+        }
+        a.sheet.show(audio ? "الصوت" : "الترجمة", null, o, chosen);
+    }
+
+    boolean onBack() {
+        if (zapShown) { setZap(false); return true; }
+        if (barShown && mode != LIVE && !paused) { setBar(false); return true; }
+        close();
+        return true;
+    }
+
+    boolean onKey(KeyEvent e) {
+        int code = e.getKeyCode();
+        boolean down = e.getAction() == KeyEvent.ACTION_DOWN;
+        boolean first = down && e.getRepeatCount() == 0;
+        switch (code) {
+            case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+            case KeyEvent.KEYCODE_MEDIA_PLAY:
+            case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                if (first && mode != LIVE) { setBar(true); toggle(); }
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_STOP:
+                if (first) close();
+                return true;
+            case KeyEvent.KEYCODE_MEDIA_FAST_FORWARD:
+            case KeyEvent.KEYCODE_MEDIA_REWIND:
+                if (down && mode != LIVE) { setBar(true); seekBy(code == KeyEvent.KEYCODE_MEDIA_REWIND ? -1 : 1, e.getRepeatCount()); }
+                return true;
+            case KeyEvent.KEYCODE_CHANNEL_UP:
+            case KeyEvent.KEYCODE_CHANNEL_DOWN:
+                if (mode == LIVE && !zapShown) {
+                    if (down) switchTo(index + (code == KeyEvent.KEYCODE_CHANNEL_UP ? 1 : -1), 350);
+                    return true;
+                }
+                return false;
+            case KeyEvent.KEYCODE_VOLUME_UP:
+            case KeyEvent.KEYCODE_VOLUME_DOWN:
+            case KeyEvent.KEYCODE_VOLUME_MUTE:
+                return false;
+            default:
+                break;
+        }
+        if (mode == LIVE) {
+            if (zapShown) return false;
+            if (!down) return true;
+            switch (code) {
+                case KeyEvent.KEYCODE_DPAD_UP: switchTo(index - 1, 350); break;
+                case KeyEvent.KEYCODE_DPAD_DOWN: switchTo(index + 1, 350); break;
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_ENTER: if (first) setZap(true); break;
+                case KeyEvent.KEYCODE_DPAD_LEFT: if (first) recall(); break;
+                case KeyEvent.KEYCODE_DPAD_RIGHT:
+                case KeyEvent.KEYCODE_MENU: if (first) liveOptions(); break;
+                case KeyEvent.KEYCODE_INFO: if (first) showBanner(); break;
+                default: return false;
+            }
+            return true;
+        }
+        if (barShown) {
+            if (down) stay(hideBar, 5000);
+            return false;
+        }
+        if (!down) return true;
+        switch (code) {
+            case KeyEvent.KEYCODE_DPAD_CENTER:
+            case KeyEvent.KEYCODE_ENTER: if (first) { setBar(true); toggle(); } return true;
+            case KeyEvent.KEYCODE_DPAD_LEFT:
+            case KeyEvent.KEYCODE_DPAD_RIGHT: setBar(true); seekBy(code == KeyEvent.KEYCODE_DPAD_LEFT ? -1 : 1, e.getRepeatCount()); return true;
+            case KeyEvent.KEYCODE_DPAD_UP:
+            case KeyEvent.KEYCODE_DPAD_DOWN:
+            case KeyEvent.KEYCODE_MENU: if (first) setBar(true); return true;
+            default: return false;
+        }
+    }
