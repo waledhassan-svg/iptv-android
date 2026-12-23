@@ -135,8 +135,8 @@ if (Test-Path $UnalignedApk) { Remove-Item -Force $UnalignedApk }
     --manifest (Join-Path $AndroidDir "AndroidManifest.xml") `
     -I $AndroidJar `
     --java (Join-Path $BuildDir "gen") `
-    --min-sdk-version 16 `
-    --target-sdk-version 22 `
+     --min-sdk-version 16 `
+    --target-sdk-version 23 `
     --version-code 2 `
     --version-name "2.0.0" `
     --auto-add-overlay `
