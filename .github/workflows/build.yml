@@ -51,4 +51,4 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: WaledTV-AndroidTV-APK
-         
+           path: dist/WaledTV.apk
