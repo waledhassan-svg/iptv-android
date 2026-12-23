@@ -7,7 +7,7 @@ import android.widget.TextView;
 import java.util.ArrayList;
 import java.util.List;
 
-/** A titled horizontal row: posters, channel tiles, things to resume, or live-category shortcuts. */
+/** A titled horizontal row with larger gold-bordered cards. */
 final class Rail {
     static final int POSTERS = 0, CHANNELS = 1, RESUME = 2, CATS = 3;
 
@@ -26,28 +26,28 @@ final class Rail {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setClipChildren(false);
         box.setVisibility(View.GONE);
-        TextView header = Ui.text(a, 16f, Ui.TEXT, Ui.MED);
+        TextView header = Ui.text(a, 18f, Ui.GOLD_BRIGHT, Ui.BOLD);
         header.setText(title);
-        header.setPadding(App.dp(Ui.EDGE), App.dp(12), 0, 0);
+        header.setPadding(App.dp(Ui.EDGE), App.dp(14), 0, 0);
         box.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
         list = new RList(a);
         list.horizontal = true;
-        list.gap = App.dp(type == CATS ? 10 : 14);
+        list.gap = App.dp(type == CATS ? 12 : 18);
         list.padStart = App.dp(Ui.EDGE);
         list.padEnd = App.dp(Ui.EDGE);
-        list.padCross = App.dp(12);
-        list.bleed = App.dp(12);
+        list.padCross = App.dp(14);
+        list.bleed = App.dp(14);
         list.trail = App.dp(Ui.EDGE + 40);
         if (type == CATS) {
-            list.cellW = App.dp(168);
-            list.cellH = App.dp(44);
+            list.cellW = App.dp(195);
+            list.cellH = App.dp(52);
         } else if (type == CHANNELS) {
-            list.cellW = App.dp(150);
-            list.cellH = App.dp(84 + TileCell.LABEL);
+            list.cellW = App.dp(195);
+            list.cellH = App.dp(112 + TileCell.LABEL);
         } else {
-            list.cellW = App.dp(118);
-            list.cellH = App.dp(177 + (type == RESUME ? PosterCell.LABEL2 : PosterCell.LABEL));
+            list.cellW = App.dp(162);
+            list.cellH = App.dp(242 + (type == RESUME ? PosterCell.LABEL2 : PosterCell.LABEL));
         }
         list.setAdapter(new RList.Adapter() {
             @Override public int count() { return data.size(); }
@@ -101,7 +101,6 @@ final class Rail {
 
     boolean shown() { return box.getVisibility() == View.VISIBLE; }
 
-    /** Returns true when this rail held focus and is now empty, so the caller must move focus. */
     boolean set(List<?> items, boolean keepSelection) {
         boolean had = list.isFocused();
         data = items;
@@ -129,4 +128,3 @@ final class Rail {
             a.push(new DetailScreen(a, it));
         }
     }
-}
