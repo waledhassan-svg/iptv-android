@@ -19,11 +19,11 @@ final class LiveBanner extends View {
     private final RectF logo = new RectF();
     private final Paint shade = new Paint(), bar = new Paint(Paint.ANTI_ALIAS_FLAG), tile = Ui.fill(0x33FFFFFF);
     private final TextPaint numPaint = Ui.paint(14f, Ui.MED, Ui.TEXT2);
-    private final TextPaint namePaint = Ui.paint(22f, Ui.BOLD, Ui.TEXT);
+    private final TextPaint namePaint = Ui.paint(22f, Ui.BOLD, Ui.GOLD_BRIGHT);
     private final TextPaint nowPaint = Ui.paint(15f, Ui.MED, Ui.TEXT);
     private final TextPaint smallPaint = Ui.paint(12.5f, Ui.REG, Ui.TEXT2);
     private final TextPaint hintPaint = Ui.paint(11.5f, Ui.REG, Ui.TEXT3);
-    private final TextPaint clockPaint = Ui.paint(18f, Ui.MED, Ui.TEXT);
+    private final TextPaint clockPaint = Ui.paint(18f, Ui.BOLD, Ui.GOLD_BRIGHT);
     private Item item;
     private String number = "", group = "";
     private Epg.Show now, next;
@@ -75,19 +75,19 @@ final class LiveBanner extends View {
             float th = App.dp(3), by = top + App.dp(62);
             bar.setColor(0x40FFFFFF);
             c.drawRoundRect(x, by, x + App.dp(260), by + th, th, th, bar);
-            bar.setColor(Ui.TEXT);
+            bar.setColor(Ui.GOLD_BRIGHT);
             c.drawRoundRect(x, by, x + App.dp(260) * now.fraction(System.currentTimeMillis()), by + th, th, th, bar);
             if (next != null) {
-                c.drawText(Ui.fit("Next  " + InfoPane.time(next.start) + "  " + next.title, smallPaint, textW - App.dp(280)),
+                c.drawText(Ui.fit("التالي  " + InfoPane.time(next.start) + "  " + next.title, smallPaint, textW - App.dp(280)),
                         x + App.dp(276), by + App.dp(5), smallPaint);
             }
         }
         c.drawText(InfoPane.time(System.currentTimeMillis()), right, top + App.dp(30), clockPaint);
-        c.drawText("OK  Channels      Left  Last channel      Right  Options", right, bottom + App.dp(4), hintPaint);
+        c.drawText("OK  القنوات      يسار  القناة السابقة      يمين  خيارات", right, bottom + App.dp(4), hintPaint);
     }
 }
 
-/** Timeline for movies and episodes. Left/right scrub, OK pauses. */
+/** Timeline for movies and episodes: supports touch scrubbing, tap-to-seek, and remote D-pad. */
 final class Scrub extends View {
     interface Host {
         void seekBy(int direction, int repeat);
@@ -95,10 +95,10 @@ final class Scrub extends View {
         void toggle();
     }
 
-    private final TextPaint timePaint = Ui.paint(12.5f, Ui.MED, Ui.TEXT);
+    private final TextPaint timePaint = Ui.paint(13f, Ui.BOLD, Ui.TEXT);
     private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
     private long pos, dur;
-    private float focus;
+    private float focus, lastX0, lastX1;
     private boolean paused;
     private ValueAnimator anim;
     Host host;
@@ -151,28 +151,51 @@ final class Scrub extends View {
 
     @Override
     public boolean onTouchEvent(MotionEvent e) {
-        if (e.getActionMasked() == MotionEvent.ACTION_UP && host != null) host.toggle();
+        if (host == null) return true;
+        int action = e.getActionMasked();
+        if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE || action == MotionEvent.ACTION_UP) {
+            float x = e.getX();
+            // Tapping the play/pause icon on the far left toggles playback
+            if (x < lastX0 - App.dp(10)) {
+                if (action == MotionEvent.ACTION_UP) host.toggle();
+                return true;
+            }
+            // Touching anywhere on the timeline bar seeks directly to that point!
+            if (dur > 0 && lastX1 > lastX0) {
+                float ratio = Math.max(0f, Math.min(1f, (x - lastX0) / (lastX1 - lastX0)));
+                long wanted = (long) (ratio * dur);
+                long diff = wanted - pos;
+                int steps = Math.round(diff / 15000f);
+                if (steps != 0) {
+                    host.seekBy(steps > 0 ? 1 : -1, Math.abs(steps) > 1 ? 10 : 0);
+                } else if (action == MotionEvent.ACTION_UP) {
+                    host.seekBy(diff >= 0 ? 1 : -1, 0);
+                }
+            }
+        }
         return true;
     }
 
     @Override
     protected void onDraw(Canvas c) {
         float cy = getHeight() / 2f, w = getWidth();
-        float icon = App.dp(13);
-        Glyph.draw(c, paused ? Glyph.PLAY : Glyph.PAUSE, 0, cy - icon / 2f, icon, Ui.TEXT);
+        float icon = App.dp(15);
+        Glyph.draw(c, paused ? Glyph.PLAY : Glyph.PAUSE, 0, cy - icon / 2f, icon, Ui.GOLD_BRIGHT);
         String a = App.clock(pos), b = dur > 0 ? "-" + App.clock(Math.max(0, dur - pos)) : "";
         float ax = App.dp(28), aw = timePaint.measureText(a), bw = timePaint.measureText(b);
         timePaint.setTextAlign(Paint.Align.LEFT);
         c.drawText(a, ax, cy + App.dp(4.5f), timePaint);
         c.drawText(b, w - bw, cy + App.dp(4.5f), timePaint);
         float x0 = ax + aw + App.dp(14), x1 = w - bw - App.dp(14);
-        float th = App.dp(3) + App.dp(2) * focus;
+        lastX0 = x0;
+        lastX1 = x1;
+        float th = App.dp(5) + App.dp(2) * focus;
         float f = dur > 0 ? Math.max(0f, Math.min(1f, pos / (float) dur)) : 0f;
         track.setColor(0x4DFFFFFF);
         c.drawRoundRect(x0, cy - th / 2f, x1, cy + th / 2f, th, th, track);
-        track.setColor(Ui.FOCUS);
+        track.setColor(Ui.GOLD_BRIGHT);
         float px = x0 + (x1 - x0) * f;
         c.drawRoundRect(x0, cy - th / 2f, px, cy + th / 2f, th, th, track);
-        c.drawCircle(px, cy, App.dp(4) + App.dp(5) * focus, track);
+        c.drawCircle(px, cy, App.dp(7) + App.dp(4) * focus, track);
     }
 }
