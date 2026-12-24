@@ -1,5 +1,6 @@
 package tv.iptv.player;
 
+import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
@@ -19,6 +20,8 @@ import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
+import java.net.HttpURLConnection;
+import java.net.URL;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -151,7 +154,6 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
         lp.topMargin = App.dp(10);
         bar.addView(row, lp);
         view.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-
         zap = new FrameLayout(a);
         zap.setVisibility(View.GONE);
         zap.setAlpha(0f);
@@ -238,7 +240,7 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
         index = Math.max(0, Math.min(at, list.size() - 1));
         group = groupName == null ? "" : groupName;
         previousId = -1;
-zapTitle.setText(group.toUpperCase());
+        zapTitle.setText(group.toUpperCase());
         zapList.reload(false);
         zapList.select(index, false);
         tune(0);
@@ -271,11 +273,71 @@ zapTitle.setText(group.toUpperCase());
         vodTitle.setText(Names.title(show.name));
         vodSub.setText(e.label() + "   ·   " + e.title);
         vodSub.setVisibility(View.VISIBLE);
-       private String resolveUrl(String rawUrl) {
+        nextBtn.setVisibility(at + 1 < eps.size() ? View.VISIBLE : View.GONE);
+        retries = 0;
+        open(Xtream.episodeUrl(e), resumeAt);
+        setBar(true);
+    }
+
+    private void begin(int nextMode) {
+        boolean wasActive = mode != NONE;
+        mode = nextMode;
+        App.ui.removeCallbacks(tuner);
+        App.ui.removeCallbacks(markRecent);
+        setBanner(false);
+        setZap(false);
+        setBar(false);
+        message.setVisibility(View.GONE);
+        subtitles.setText("");
+        videoW = videoH = 0;
+        aspect = App.prefs.getInt("aspect", 0);
+        aspectBtn.set("Picture: " + ASPECTS[aspect], Glyph.NONE);
+        if (wasActive) return;
+        restoreFocus = a.getCurrentFocus();
+        view.setVisibility(View.VISIBLE);
+        view.setAlpha(0f);
+        view.animate().alpha(1f).setDuration(Ui.ms(220)).withEndAction(() -> {
+            if (mode != NONE) a.setAppVisible(false);
+        }).start();
+        view.requestFocus();
+        a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        Epg.addListener(this);
+        App.ui.removeCallbacks(ticker);
+        App.ui.postDelayed(ticker, 500);
+    }
+
+    void close() {
+        if (mode == NONE) return;
+        final Prog progress = buildProgress(false);
+        final boolean wasLive = mode == LIVE;
+        final long liveId = wasLive && index < channels.size() ? channels.get(index).id : -1;
+        mode = NONE;
+        gen++;
+        ph.post(this::releaseNow);
+        for (Runnable r : new Runnable[]{tuner, hideBanner, hideBar, hideZap, commitSeek, markRecent, spinnerOff, ticker, zapSweep}) {
+            App.ui.removeCallbacks(r);
+        }
+        Epg.removeListener(this);
+        a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        a.setAppVisible(true);
+        a.sheet.hide();
+        View back = restoreFocus;
+        restoreFocus = null;
+        if (back != null && back.isAttachedToWindow() && back.isShown()) back.requestFocus(); else a.focusContent();
+        view.animate().alpha(0f).setDuration(Ui.ms(200)).withEndAction(() -> {
+            if (mode == NONE) view.setVisibility(View.GONE);
+        }).start();
+        a.onPlayerClosed(liveId);
+        App.bg(() -> {
+            if (progress != null) App.db.saveProg(progress);
+            App.main(a::dataChanged);
+        });
+    }
+    private String resolveUrl(String rawUrl) {
         String current = rawUrl;
         try {
             for (int i = 0; i < 5; i++) {
-                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(current).openConnection();
+                HttpURLConnection c = (HttpURLConnection) new URL(current).openConnection();
                 c.setInstanceFollowRedirects(false);
                 c.setConnectTimeout(8000);
                 c.setReadTimeout(8000);
@@ -285,7 +347,7 @@ zapTitle.setText(group.toUpperCase());
                 String loc = c.getHeaderField("Location");
                 c.disconnect();
                 if (code >= 300 && code < 400 && loc != null && !loc.isEmpty()) {
-                    current = new java.net.URL(new java.net.URL(current), loc).toString();
+                    current = new URL(new URL(current), loc).toString();
                     continue;
                 }
                 break;
@@ -422,198 +484,34 @@ zapTitle.setText(group.toUpperCase());
             }
             fail("هذه القناة لا تستجيب حالياً.\nاضغط أعلى أو أسفل لتجربة قناة أخرى.");
         } else if (mode != NONE) {
-            if (retries < 2 && url != null) {
+            if (retries < 1 && url != null) {
                 retries++;
                 String altUrl = url;
                 int dot = url.lastIndexOf('.');
                 if (dot > 0) {
                     String base = url.substring(0, dot);
-                    if (retries == 1) altUrl = url.endsWith(".mp4") ? base + ".mkv" : base + ".mp4";
-                    else if (retries == 2) altUrl = base + ".ts";
+                    altUrl = url.endsWith(".mp4") ? base + ".mkv" : base + ".mp4";
                 }
                 open(altUrl, pos);
                 return;
             }
-            fail("تعذر تشغيل هذا الفيديو على مشغل الجهاز (كود: " + what + "/" + extra + ").\nاضغط رجوع للعودة.");
-        }
-    }
-        App.ui.removeCallbacks(tuner);
-        App.ui.removeCallbacks(markRecent);
-        setBanner(false);
-        setZap(false);
-        setBar(false);
-        message.setVisibility(View.GONE);
-        subtitles.setText("");
-        videoW = videoH = 0;
-        aspect = App.prefs.getInt("aspect", 0);
-        aspectBtn.set("Picture: " + ASPECTS[aspect], Glyph.NONE);
-        if (wasActive) return;
-        restoreFocus = a.getCurrentFocus();
-        view.setVisibility(View.VISIBLE);
-        view.setAlpha(0f);
-        view.animate().alpha(1f).setDuration(Ui.ms(220)).withEndAction(() -> {
-            if (mode != NONE) a.setAppVisible(false);
-        }).start();
-        view.requestFocus();
-        a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        Epg.addListener(this);
-        App.ui.removeCallbacks(ticker);
-        App.ui.postDelayed(ticker, 500);
-    }
-
-    void close() {
-        if (mode == NONE) return;
-        final Prog progress = buildProgress(false);
-        final boolean wasLive = mode == LIVE;
-        final long liveId = wasLive && index < channels.size() ? channels.get(index).id : -1;
-        mode = NONE;
-        gen++;
-        ph.post(this::releaseNow);
-        for (Runnable r : new Runnable[]{tuner, hideBanner, hideBar, hideZap, commitSeek, markRecent, spinnerOff, ticker, zapSweep}) {
-            App.ui.removeCallbacks(r);
-        }
-        Epg.removeListener(this);
-        a.getWindow().clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        a.setAppVisible(true);
-        a.sheet.hide();
-        View back = restoreFocus;
-        restoreFocus = null;
-        if (back != null && back.isAttachedToWindow() && back.isShown()) back.requestFocus(); else a.focusContent();
-        view.animate().alpha(0f).setDuration(Ui.ms(200)).withEndAction(() -> {
-            if (mode == NONE) view.setVisibility(View.GONE);
-        }).start();
-        a.onPlayerClosed(liveId);
-        App.bg(() -> {
-            if (progress != null) App.db.saveProg(progress);
-            App.main(a::dataChanged);
-        });
-    }
-
-    private void open(String target, long startAt) {
-        url = target;
-        pos = startAt;
-        dur = 0;
-        prepared = false;
-        paused = false;
-        seeking = false;
-        seekTarget = -1;
-        message.setVisibility(View.GONE);
-        subtitles.setText("");
-        spinnerShow(true);
-        final int g = ++gen;
-        if (!surfaceReady) return;
-        final SurfaceHolder holder = surface.getHolder();
-        final String u = target;
-        final long start = startAt;
-        ph.post(() -> {
-            releaseNow();
-            if (g != gen) return;
-            MediaPlayer p = new MediaPlayer();
-            try {
-                p.setAudioStreamType(AudioManager.STREAM_MUSIC);
-                HashMap<String, String> headers = new HashMap<>();
-                headers.put("User-Agent", Xtream.UA);
-                p.setDataSource(a, Uri.parse(u), headers);
-                p.setDisplay(holder);
-                p.setOnPreparedListener(x -> {
-                    if (g != gen) return;
-                    try {
-                        if (start > 0) x.seekTo((int) start);
-                        x.start();
-                    } catch (IllegalStateException ignored) {}
-                    App.main(() -> { if (g == gen) onPrepared(); });
-                });
-                p.setOnVideoSizeChangedListener((x, w, h) -> App.main(() -> {
-                    if (g != gen) return;
-                    videoW = w;
-                    videoH = h;
-                    layoutSurface();
-                }));
-                p.setOnInfoListener((x, what, extra) -> {
-                    App.main(() -> {
-                        if (g != gen) return;
-                        if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) spinnerShow(true);
-                        else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END) spinnerShow(false);
-                        else if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) onRendering();
-                    });
-                    return true;
-                });
-                p.setOnSeekCompleteListener(x -> App.main(() -> {
-                    if (g != gen) return;
-                    seeking = false;
-                    spinnerShow(false);
-                }));
-                p.setOnErrorListener((x, what, extra) -> {
-                    Log.w(Xtream.TAG, "player error " + what + "/" + extra);
-                    App.main(() -> { if (g == gen) onFailed(); });
-                    return true;
-                });
-                p.setOnCompletionListener(x -> App.main(() -> { if (g == gen) onEnded(); }));
-                p.setOnTimedTextListener((x, text) -> {
-                    final String line = text == null || text.getText() == null ? "" : text.getText().trim();
-                    App.main(() -> { if (g == gen) subtitles.setText(line); });
-                });
-                mp = p;
-                p.prepareAsync();
-            } catch (Exception e) {
-                try { p.release(); } catch (Exception ignored) {}
-                mp = null;
-                App.main(() -> { if (g == gen) onFailed(); });
+            if (url != null && launchExternalPlayer(url)) {
+                close();
+                return;
             }
-        });
-    
-private void releaseNow() {
-        MediaPlayer old = mp;
-        mp = null;
-        if (old == null) return;
-        try { old.reset(); } catch (Exception ignored) {}
-        try { old.release(); } catch (Exception ignored) {}
+            fail("تعذر تشغيل هذا الفيديو.\nيرجى تثبيت تطبيق VLC Player على الجهاز لتشغيل جميع الصيغ.");
+        }
     }
 
-    private void onPrepared() {
-        prepared = true;
-        MediaPlayer p = mp;
+    private boolean launchExternalPlayer(String videoUrl) {
         try {
-            if (p != null && mode != LIVE) dur = Math.max(0, p.getDuration());
-        } catch (IllegalStateException ignored) {}
-        App.ui.removeCallbacks(spinnerOff);
-        App.ui.postDelayed(spinnerOff, 2500);
-        if (mode != LIVE) stay(hideBar, 5000);
-    }
-
-    private void onRendering() {
-        spinnerShow(false);
-        retries = 0;
-        if (mode == LIVE) {
-            App.ui.removeCallbacks(markRecent);
-            App.ui.postDelayed(markRecent, 8000);
-        }
-    }
-
-    private void onFailed() {
-        prepared = false;
-        if (mode == LIVE) {
-            if (retries < 2) {
-                retries++;
-                App.ui.removeCallbacks(tuner);
-                App.ui.postDelayed(tuner, 1200);
-                return;
-            }
-            if (!altFormat) {
-                altFormat = true;
-                retries = 0;
-                App.ui.removeCallbacks(tuner);
-                App.ui.postDelayed(tuner, 300);
-                return;
-            }
-            fail("هذه القناة لا تستجيب حالياً.\nاضغط أعلى أو أسفل لتجربة قناة أخرى.");
-        } else if (mode != NONE) {
-            if (retries < 1) {
-                retries++;
-                open(url, pos);
-                return;
-            }
-            fail("تعذر تشغيل الفيديو.\nاضغط رجوع للعودة.");
+            Intent intent = new Intent(Intent.ACTION_VIEW);
+            intent.setDataAndType(Uri.parse(videoUrl), "video/*");
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            a.startActivity(intent);
+            return true;
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -624,8 +522,7 @@ private void releaseNow() {
         message.setText(text);
         message.setVisibility(View.VISIBLE);
     }
-
-    private void onEnded() {
+private void onEnded() {
         if (mode == LIVE) { onFailed(); return; }
         final Prog done = buildProgress(true);
         if (done != null) App.bg(() -> App.db.saveProg(done));
@@ -747,8 +644,9 @@ private void releaseNow() {
         final CountDownLatch latch = new CountDownLatch(1);
         ph.post(() -> { releaseNow(); latch.countDown(); });
         try { latch.await(1500, TimeUnit.MILLISECONDS); } catch (InterruptedException ignored) {}
-   
-private void layoutSurface() {
+    }
+
+    private void layoutSurface() {
         int w = view.getWidth(), h = view.getHeight();
         if (w == 0 || h == 0) return;
         int outW = w, outH = h;
@@ -869,8 +767,8 @@ private void layoutSurface() {
         if (zapShown) {
             zapList.each((v, p) -> { if (p < channels.size() && channels.get(p).id == id) zapList.rebind(p); });
         }
-    
-private void liveOptions() {
+    }
+    private void liveOptions() {
         if (index >= channels.size()) return;
         final Item it = channels.get(index);
         App.bg(() -> {
@@ -1104,3 +1002,4 @@ private void liveOptions() {
             default: return false;
         }
     }
+}
