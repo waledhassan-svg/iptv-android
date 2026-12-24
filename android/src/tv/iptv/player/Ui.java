@@ -1,18 +1,16 @@
-package tv.iptv.player;
-
-import android.animation.TimeInterpolator;
-import android.content.Context;
-import android.graphics.Paint;
-import android.graphics.Typeface;
-import android.text.TextPaint;
-import android.text.TextUtils;
-import android.util.TypedValue;
-import android.view.animation.DecelerateInterpolator;
-import android.widget.TextView;
-
-/** Visual language: dark luxury canvas, gold accents, and crisp focus state. */
-final class Ui {
-    static final int BG = 0xFF0A0C10;
+static final int BG = 0xFF071210;
+    static final int GOLD = 0xFFD4AF37;
+    static final int GOLD_BRIGHT = 0xFFF3D066;
+    static final int GOLD_DIM = 0x55D4AF37;
+    static final int TEXT = 0xFFF5F5F7;
+    static final int TEXT2 = 0xFFB8C8C4;
+    static final int TEXT3 = 0xFF839994;
+    static final int FILL = 0xFF0D1E1B;
+    static final int FILL_HI = 0xFF152E2A;
+    static final int SELECTED = 0x3300C875;
+    static final int FOCUS = 0xFF00C875;
+    static final int ON_FOCUS = 0xFF071210;
+    static final int ON_FOCUS2 = 0xFF1B3A35;
     static final int GOLD = 0xFFD4AF37;
     static final int GOLD_BRIGHT = 0xFFF3D066;
     static final int GOLD_DIM = 0x55D4AF37;
