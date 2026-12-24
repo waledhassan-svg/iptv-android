@@ -271,17 +271,172 @@ zapTitle.setText(group.toUpperCase());
         vodTitle.setText(Names.title(show.name));
         vodSub.setText(e.label() + "   ·   " + e.title);
         vodSub.setVisibility(View.VISIBLE);
-        if (at + 1 >= eps.size() && nextBtn.hasFocus()) scrub.requestFocus();
-        nextBtn.setVisibility(at + 1 < eps.size() ? View.VISIBLE : View.GONE);
-        retries = 0;
-        open(Xtream.episodeUrl(e.id, e.ext), resumeAt);
-        setBar(true);
+       private String resolveUrl(String rawUrl) {
+        String current = rawUrl;
+        try {
+            for (int i = 0; i < 5; i++) {
+                java.net.HttpURLConnection c = (java.net.HttpURLConnection) new java.net.URL(current).openConnection();
+                c.setInstanceFollowRedirects(false);
+                c.setConnectTimeout(8000);
+                c.setReadTimeout(8000);
+                c.setRequestProperty("User-Agent", Xtream.UA);
+                c.setRequestProperty("Accept", "*/*");
+                int code = c.getResponseCode();
+                String loc = c.getHeaderField("Location");
+                c.disconnect();
+                if (code >= 300 && code < 400 && loc != null && !loc.isEmpty()) {
+                    current = new java.net.URL(new java.net.URL(current), loc).toString();
+                    continue;
+                }
+                break;
+            }
+        } catch (Exception ignored) {}
+        return current;
     }
 
-    private void begin(int newMode) {
-        boolean wasActive = mode != NONE;
-        if (wasActive) saveProgress(false);
-        mode = newMode;
+    private void open(String target, long startAt) {
+        url = target;
+        pos = startAt;
+        dur = 0;
+        prepared = false;
+        paused = false;
+        seeking = false;
+        seekTarget = -1;
+        message.setVisibility(View.GONE);
+        subtitles.setText("");
+        spinnerShow(true);
+        final int g = ++gen;
+        if (!surfaceReady) return;
+        final SurfaceHolder holder = surface.getHolder();
+        final String u = target;
+        final long start = startAt;
+        ph.post(() -> {
+            releaseNow();
+            if (g != gen) return;
+            String finalUrl = resolveUrl(u);
+            if (g != gen) return;
+            MediaPlayer p = new MediaPlayer();
+            try {
+                p.setAudioStreamType(AudioManager.STREAM_MUSIC);
+                HashMap<String, String> headers = new HashMap<>();
+                headers.put("User-Agent", Xtream.UA);
+                headers.put("Accept", "*/*");
+                headers.put("Connection", "keep-alive");
+                p.setDataSource(a, Uri.parse(finalUrl), headers);
+                p.setDisplay(holder);
+                p.setOnPreparedListener(x -> {
+                    if (g != gen) return;
+                    try {
+                        if (start > 0) x.seekTo((int) start);
+                        x.start();
+                    } catch (IllegalStateException ignored) {}
+                    App.main(() -> { if (g == gen) onPrepared(); });
+                });
+                p.setOnVideoSizeChangedListener((x, w, h) -> App.main(() -> {
+                    if (g != gen) return;
+                    videoW = w;
+                    videoH = h;
+                    layoutSurface();
+                }));
+                p.setOnInfoListener((x, what, extra) -> {
+                    App.main(() -> {
+                        if (g != gen) return;
+                        if (what == MediaPlayer.MEDIA_INFO_BUFFERING_START) spinnerShow(true);
+                        else if (what == MediaPlayer.MEDIA_INFO_BUFFERING_END) spinnerShow(false);
+                        else if (what == MediaPlayer.MEDIA_INFO_VIDEO_RENDERING_START) onRendering();
+                    });
+                    return true;
+                });
+                p.setOnSeekCompleteListener(x -> App.main(() -> {
+                    if (g != gen) return;
+                    seeking = false;
+                    spinnerShow(false);
+                }));
+                p.setOnErrorListener((x, what, extra) -> {
+                    Log.w(Xtream.TAG, "player error " + what + "/" + extra + " url=" + finalUrl);
+                    App.main(() -> { if (g == gen) onFailed(what, extra); });
+                    return true;
+                });
+                p.setOnCompletionListener(x -> App.main(() -> { if (g == gen) onEnded(); }));
+                p.setOnTimedTextListener((x, text) -> {
+                    final String line = text == null || text.getText() == null ? "" : text.getText().trim();
+                    App.main(() -> { if (g == gen) subtitles.setText(line); });
+                });
+                mp = p;
+                p.prepareAsync();
+            } catch (Exception e) {
+                try { p.release(); } catch (Exception ignored) {}
+                mp = null;
+                App.main(() -> { if (g == gen) onFailed(-1, 0); });
+            }
+        });
+    }
+
+    private void releaseNow() {
+        MediaPlayer old = mp;
+        mp = null;
+        if (old == null) return;
+        try { old.reset(); } catch (Exception ignored) {}
+        try { old.release(); } catch (Exception ignored) {}
+    }
+
+    private void onPrepared() {
+        prepared = true;
+        MediaPlayer p = mp;
+        try {
+            if (p != null && mode != LIVE) dur = Math.max(0, p.getDuration());
+        } catch (IllegalStateException ignored) {}
+        App.ui.removeCallbacks(spinnerOff);
+        App.ui.postDelayed(spinnerOff, 2500);
+        if (mode != LIVE) stay(hideBar, 5000);
+    }
+
+    private void onRendering() {
+        spinnerShow(false);
+        retries = 0;
+        if (mode == LIVE) {
+            App.ui.removeCallbacks(markRecent);
+            App.ui.postDelayed(markRecent, 8000);
+        }
+    }
+
+    private void onFailed() {
+        onFailed(0, 0);
+    }
+
+    private void onFailed(int what, int extra) {
+        prepared = false;
+        if (mode == LIVE) {
+            if (retries < 2) {
+                retries++;
+                App.ui.removeCallbacks(tuner);
+                App.ui.postDelayed(tuner, 1200);
+                return;
+            }
+            if (!altFormat) {
+                altFormat = true;
+                retries = 0;
+                App.ui.removeCallbacks(tuner);
+                App.ui.postDelayed(tuner, 300);
+                return;
+            }
+            fail("هذه القناة لا تستجيب حالياً.\nاضغط أعلى أو أسفل لتجربة قناة أخرى.");
+        } else if (mode != NONE) {
+            if (retries < 2 && url != null) {
+                retries++;
+                String altUrl = url;
+                int dot = url.lastIndexOf('.');
+                if (dot > 0) {
+                    String base = url.substring(0, dot);
+                    if (retries == 1) altUrl = url.endsWith(".mp4") ? base + ".mkv" : base + ".mp4";
+                    else if (retries == 2) altUrl = base + ".ts";
+                }
+                open(altUrl, pos);
+                return;
+            }
+            fail("تعذر تشغيل هذا الفيديو على مشغل الجهاز (كود: " + what + "/" + extra + ").\nاضغط رجوع للعودة.");
+        }
+    }
         App.ui.removeCallbacks(tuner);
         App.ui.removeCallbacks(markRecent);
         setBanner(false);
