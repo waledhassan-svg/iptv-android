@@ -13,11 +13,16 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Restore clean PlayerController and apply KitKat + Seek fixes
+      - name: Restore clean Cells & PlayerController and apply KitKat + Gold fixes
         shell: pwsh
         run: |
           $firstCommit = (git rev-list --max-parents=0 HEAD)
-          git checkout $firstCommit -- android/src/tv/iptv/player/PlayerController.java
+          git checkout $firstCommit -- android/src/tv/iptv/player/Cells.java android/src/tv/iptv/player/PlayerController.java
+          $c = Get-Content "android/src/tv/iptv/player/Cells.java" -Raw
+          $c = $c -replace 'StaticLayout\.Builder\.obtain\(title, 0, title\.length\(\), holdPaint, w\)\s*\.setAlignment\(Layout\.Alignment\.ALIGN_CENTER\)\.setMaxLines\(4\)\s*\.setEllipsize\(TextUtils\.TruncateAt\.END\)\.build\(\)', 'new StaticLayout(title, holdPaint, w, Layout.Alignment.ALIGN_CENTER, 1.0f, 0.0f, false)'
+          $c = $c -replace 'StaticLayout\.Builder\.obtain\(plot, 0, plot\.length\(\), plotPaint, Math\.max\(1, getWidth\(\)\)\)\s*\.setMaxLines\(2\)\.setEllipsize\(TextUtils\.TruncateAt\.END\)\.setLineSpacing\(App\.dp\(1\.5f\), 1f\)\.build\(\)', 'new StaticLayout(plot, plotPaint, Math.max(1, getWidth()), Layout.Alignment.ALIGN_NORMAL, 1.05f, 0.0f, false)'
+          $c = $c -replace 'Ui\.FOCUS', 'Ui.GOLD_BRIGHT'
+          Set-Content -Path "android/src/tv/iptv/player/Cells.java" -Value $c -Encoding UTF8
           $p = Get-Content "android/src/tv/iptv/player/PlayerController.java" -Raw
           $p = $p -replace 'x\.seekTo\(start, MediaPlayer\.SEEK_CLOSEST_SYNC\)', 'x.seekTo((int) start)'
           $p = $p -replace 'p\.seekTo\(seekTarget, MediaPlayer\.SEEK_CLOSEST\)', 'p.seekTo((int) seekTarget)'
