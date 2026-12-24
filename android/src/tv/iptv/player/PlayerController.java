@@ -275,7 +275,7 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
         vodSub.setVisibility(View.VISIBLE);
         nextBtn.setVisibility(at + 1 < eps.size() ? View.VISIBLE : View.GONE);
         retries = 0;
-        open(Xtream.episodeUrl(e), resumeAt);
+        open(Xtream.episodeUrl(e.id, e.ext), resumeAt);
         setBar(true);
     }
 
