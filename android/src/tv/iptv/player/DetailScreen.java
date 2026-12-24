@@ -18,18 +18,13 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
-/** Artwork behind a detail page: a wide still that melts into the background, or the poster as a card. */
 final class Backdrop extends View {
     private final Pic wide = new Pic(this, true), poster = new Pic(this, true);
     private final RectF r = new RectF();
-    private final Paint side = new Paint(), bottom = new Paint(), veil = Ui.fill(0x33000000 | (Ui.BG & 0xFFFFFF));
+    private final Paint side = new Paint(), bottom = new Paint(), veil = Ui.fill(0x44000000 | (Ui.BG & 0xFFFFFF));
     private final Paint card = Ui.fill(Ui.FILL);
-    private final boolean shortArt;
 
-    Backdrop(Context c, boolean shortArt) {
-        super(c);
-        this.shortArt = shortArt;
-    }
+    Backdrop(Context c, boolean shortArt) { super(c); }
 
     void setPoster(String url) { poster.set(Img.sized(url, App.dp(190)), App.dp(190), App.dp(285)); }
 
@@ -40,32 +35,30 @@ final class Backdrop extends View {
 
     @Override
     protected void onSizeChanged(int w, int h, int ow, int oh) {
-        float left = w * 0.34f, artH = shortArt ? h * 0.66f : h;
+        float left = w * 0.30f;
         int clear = Ui.BG & 0xFFFFFF;
-        side.setShader(new LinearGradient(left, 0, left + w * 0.34f, 0, Ui.BG, clear, Shader.TileMode.CLAMP));
-        bottom.setShader(new LinearGradient(0, artH * 0.45f, 0, artH, clear, Ui.BG, Shader.TileMode.CLAMP));
+        side.setShader(new LinearGradient(left, 0, left + w * 0.35f, 0, Ui.BG, clear, Shader.TileMode.CLAMP));
+        bottom.setShader(new LinearGradient(0, h * 0.50f, 0, h, clear, Ui.BG, Shader.TileMode.CLAMP));
     }
 
     @Override
     protected void onDraw(Canvas c) {
         int w = getWidth(), h = getHeight();
         if (wide.has()) {
-            r.set(w * 0.34f, 0, w, shortArt ? h * 0.66f : h);
+            r.set(w * 0.30f, 0, w, h);
             wide.cover(c, r, 0);
             c.drawRect(r, veil);
             c.drawRect(r, side);
             c.drawRect(r, bottom);
         } else if (poster.has()) {
-            float pw = App.dp(shortArt ? 150 : 200), ph = pw * 1.5f;
-            float right = w - App.dp(Ui.EDGE + 20), top = shortArt ? App.dp(Ui.EDGE_V + 4) : (h - ph) / 2f;
+            float pw = App.dp(180), ph = pw * 1.5f;
+            float right = w - App.dp(Ui.EDGE + 20), top = (h - ph) / 2f;
             r.set(right - pw, top, right, top + ph);
             c.drawRoundRect(r, App.dp(12), App.dp(12), card);
             poster.cover(c, r, App.dp(12));
         }
     }
 }
-
-/** A movie or a series: what it is, one obvious Play button, and for series the seasons and episodes. */
 final class DetailScreen extends Screen {
     private final Item item;
     private final boolean series;
@@ -77,10 +70,9 @@ final class DetailScreen extends Screen {
     private Prog movieProg;
     private LongSparseArray<Prog> episodeProg = new LongSparseArray<>();
     private List<Episode> shown = new ArrayList<>();
-    private boolean fav;
-    private boolean loading;
+    private boolean fav, loading;
     private int shownSeason = Integer.MIN_VALUE;
-    /** Delayed swap from the seasons row; a no-op when that season is already showing, so the episode selection survives. */
+
     private final Runnable seasonSwap = new Runnable() {
         @Override public void run() {
             if (details == null || details.seasons.isEmpty()) return;
@@ -104,90 +96,101 @@ final class DetailScreen extends Screen {
         art.setPoster(item.icon);
         root.addView(art, new FrameLayout.LayoutParams(-1, -1));
 
+        if (!series) {
+            LinearLayout col = buildInfoColumn();
+            FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(App.dp(460), -2, Gravity.CENTER_VERTICAL | Gravity.START);
+            fl.leftMargin = App.dp(Ui.EDGE);
+            root.addView(col, fl);
+            return root;
+        }
+
+        LinearLayout split = new LinearLayout(a);
+        split.setOrientation(LinearLayout.HORIZONTAL);
+        split.setClipChildren(false);
+        split.setPadding(App.dp(Ui.EDGE), App.dp(Ui.EDGE_V), App.dp(Ui.EDGE), App.dp(Ui.EDGE_V));
+
+        LinearLayout left = buildInfoColumn();
+        LinearLayout.LayoutParams ll = new LinearLayout.LayoutParams(0, -1, 0.44f);
+        ll.rightMargin = App.dp(24);
+        split.addView(left, ll);
+
+        LinearLayout right = buildVerticalEpisodes();
+        split.addView(right, new LinearLayout.LayoutParams(0, -1, 0.56f));
+
+        root.addView(split, new FrameLayout.LayoutParams(-1, -1));
+        return root;
+    }
+     private LinearLayout buildInfoColumn() {
         LinearLayout col = new LinearLayout(a);
         col.setOrientation(LinearLayout.VERTICAL);
         col.setClipChildren(false);
 
-        TextView title = Ui.text(a, series ? 26f : 30f, Ui.TEXT, Ui.BOLD);
+        TextView title = Ui.text(a, series ? 24f : 30f, Ui.GOLD_BRIGHT, Ui.BOLD);
         title.setText(Names.title(item.name));
         title.setMaxLines(2);
         title.setEllipsize(TextUtils.TruncateAt.END);
         col.addView(title, new LinearLayout.LayoutParams(-1, -2));
 
         meta = Ui.text(a, 13f, Ui.TEXT2, Ui.MED);
-        meta.setMaxLines(1);
+        meta.setMaxLines(2);
         meta.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.topMargin = App.dp(8);
         col.addView(meta, lp);
 
-        plot = Ui.text(a, 14f, Ui.TEXT2, Ui.REG);
-        plot.setMaxLines(series ? 3 : 6);
+        plot = Ui.text(a, 14f, Ui.TEXT, Ui.REG);
+        plot.setMaxLines(series ? 5 : 6);
         plot.setEllipsize(TextUtils.TruncateAt.END);
         plot.setLineSpacing(App.dp(4), 1f);
-        plot.setText("Loading…");
+        plot.setText("جاري تحميل التفاصيل...");
         lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = App.dp(series ? 10 : 16);
+        lp.topMargin = App.dp(12);
         col.addView(plot, lp);
 
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setClipChildren(false);
-        play = new Btn(a, "Play", Glyph.PLAY, () -> start(false));
-        restart = new Btn(a, "Start Over", Glyph.RESTART, () -> start(true));
+        play = new Btn(a, "تشغيل", Glyph.PLAY, () -> start(false));
+        restart = new Btn(a, "من البداية", Glyph.RESTART, () -> start(true));
         restart.setVisibility(View.GONE);
-        list = new Btn(a, "My List", Glyph.PLUS, this::toggleList);
+        list = new Btn(a, "قائمتي", Glyph.PLUS, this::toggleList);
         row.addView(play);
         row.addView(restart, gap());
         row.addView(list, gap());
         lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.topMargin = App.dp(series ? 16 : 24);
+        lp.topMargin = App.dp(16);
         col.addView(row, lp);
 
-        credits = Ui.text(a, 12f, Ui.TEXT3, Ui.REG);
-        credits.setMaxLines(2);
+        credits = Ui.text(a, 12.5f, Ui.TEXT3, Ui.REG);
+        credits.setMaxLines(3);
         credits.setEllipsize(TextUtils.TruncateAt.END);
         credits.setLineSpacing(App.dp(3), 1f);
         lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.topMargin = App.dp(20);
-        if (!series) col.addView(credits, lp);
-
-        FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(App.dp(series ? 500 : 430), -2,
-                series ? Gravity.TOP | Gravity.START : Gravity.CENTER_VERTICAL | Gravity.START);
-        fl.leftMargin = App.dp(Ui.EDGE);
-        fl.topMargin = series ? App.dp(Ui.EDGE_V + 4) : 0;
-        root.addView(col, fl);
-
-        if (series) buildEpisodes(root);
-        return root;
+        lp.topMargin = App.dp(14);
+        col.addView(credits, lp);
+        return col;
     }
 
     private static LinearLayout.LayoutParams gap() {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.leftMargin = App.dp(12);
+        lp.leftMargin = App.dp(10);
         return lp;
     }
 
-    private void buildEpisodes(FrameLayout root) {
+    private LinearLayout buildVerticalEpisodes() {
         LinearLayout block = new LinearLayout(a);
         block.setOrientation(LinearLayout.VERTICAL);
         block.setClipChildren(false);
 
         seasons = new RList(a);
         seasons.horizontal = true;
-        seasons.cellW = App.dp(104);
-        seasons.cellH = App.dp(34);
+        seasons.cellW = App.dp(115);
+        seasons.cellH = App.dp(36);
         seasons.gap = App.dp(8);
-        seasons.padStart = App.dp(Ui.EDGE);
-        seasons.padEnd = App.dp(Ui.EDGE);
-        seasons.trail = App.dp(Ui.EDGE + 40);
         seasons.setAdapter(new RList.Adapter() {
             @Override public int count() { return details == null ? 0 : details.seasons.size(); }
-
             @Override public View create(RList l) { return new ChipCell(a); }
-
-            @Override public void bind(View v, int pos) { ((ChipCell) v).set("Season " + details.seasons.get(pos)); }
-
+            @Override public void bind(View v, int pos) { ((ChipCell) v).set("الموسم " + details.seasons.get(pos)); }
             @Override public void state(View v, float f, boolean sel) { ((ChipCell) v).state(f, sel); }
         });
         seasons.listener = new RList.Listener() {
@@ -195,34 +198,32 @@ final class DetailScreen extends Screen {
                 App.ui.removeCallbacks(seasonSwap);
                 App.ui.postDelayed(seasonSwap, 120);
             }
-
-            @Override void onClick(int pos) { if (episodes.count() > 0) episodes.requestFocus(); }
+            @Override void onClick(int pos) {
+                showSeason();
+                if (episodes.count() > 0) episodes.requestFocus();
+            }
         };
-        block.addView(seasons, new LinearLayout.LayoutParams(-1, App.dp(34)));
-
+        block.addView(seasons, new LinearLayout.LayoutParams(-1, App.dp(38)));
         episodes = new RList(a);
-        episodes.horizontal = true;
-        episodes.cellW = App.dp(212);
-        episodes.cellH = App.dp(119 + EpisodeCell.TEXT_H);
-        episodes.gap = App.dp(16);
-        episodes.padStart = App.dp(Ui.EDGE);
-        episodes.padEnd = App.dp(Ui.EDGE);
-        episodes.padCross = App.dp(12);
-        episodes.bleed = App.dp(12);
-        episodes.trail = App.dp(Ui.EDGE + 50);
+        episodes.horizontal = false;
+        episodes.cellH = App.dp(62);
+        episodes.padStart = App.dp(4);
+        episodes.padEnd = App.dp(16);
         episodes.trap = View.FOCUS_DOWN;
         episodes.setAdapter(new RList.Adapter() {
             @Override public int count() { return shown.size(); }
-
-            @Override public View create(RList l) { return new EpisodeCell(a); }
-
+            @Override public View create(RList l) { return new RowCell(a); }
             @Override public void bind(View v, int pos) {
                 Episode e = shown.get(pos);
                 Prog p = episodeProg.get(e.id);
-                ((EpisodeCell) v).set(e, p != null && !p.done && p.pos > 0 ? p.fraction() : -1, p != null && p.done);
+                String epTitle = "الحلقة " + e.num + (e.title != null && !e.title.isEmpty() ? "  ·  " + e.title : "");
+                String sub = e.plot != null && !e.plot.isEmpty() ? e.plot : (e.durMs > 0 ? App.duration(e.durMs) : "");
+                String dur = e.durMs > 0 ? App.duration(e.durMs) : "";
+                int mark = (p != null && p.done) ? Glyph.CHECK : Glyph.PLAY;
+                float frac = (p != null && !p.done && p.pos > 0) ? p.fraction() : -1;
+                ((RowCell) v).set(String.valueOf(e.num), false, null, epTitle, sub, dur, mark, frac);
             }
-
-            @Override public void state(View v, float f, boolean sel) { ((EpisodeCell) v).state(f); }
+            @Override public void state(View v, float f, boolean sel) { ((RowCell) v).state(f, sel); }
         });
         episodes.listener = new RList.Listener() {
             @Override void onClick(int pos) {
@@ -231,17 +232,13 @@ final class DetailScreen extends Screen {
                 playEpisode(e, p != null && !p.done ? p.pos : 0);
             }
         };
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, episodes.cellH + 2 * episodes.padCross);
-        lp.topMargin = App.dp(6);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, 0, 1f);
+        lp.topMargin = App.dp(8);
         block.addView(episodes, lp);
-
-        FrameLayout.LayoutParams fl = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
-        fl.bottomMargin = App.dp(Ui.EDGE_V - 14);
-        root.addView(block, fl);
+        return block;
     }
 
-    @Override
-    View entry() { return play; }
+    @Override View entry() { return play; }
 
     @Override
     void onShow() {
@@ -249,18 +246,12 @@ final class DetailScreen extends Screen {
         loading = true;
         App.net(() -> {
             Details d = null;
-            try {
-                d = Xtream.details(item);
-            } catch (Exception ignored) {
-            }
+            try { d = Xtream.details(item); } catch (Exception ignored) {}
             final Details result = d;
             final LongSparseArray<Prog> eps = series ? App.db.seriesProg(item.id) : null;
             App.main(() -> {
                 loading = false;
-                if (result == null) {
-                    plot.setText("Details are not available right now.");
-                    return;
-                }
+                if (result == null) { plot.setText("التفاصيل غير متاحة حالياً."); return; }
                 details = result;
                 if (eps != null) episodeProg = eps;
                 apply();
@@ -276,10 +267,8 @@ final class DetailScreen extends Screen {
             final Prog p = series ? null : App.db.prog(App.VOD, item.id);
             final LongSparseArray<Prog> eps = series ? App.db.seriesProg(item.id) : new LongSparseArray<Prog>();
             App.main(() -> {
-                fav = f;
-                movieProg = p;
-                episodeProg = eps;
-                list.set(fav ? "In My List" : "My List", fav ? Glyph.CHECK : Glyph.PLUS);
+                fav = f; movieProg = p; episodeProg = eps;
+                list.set(fav ? "في قائمتي" : "قائمتي", fav ? Glyph.CHECK : Glyph.PLUS);
                 updatePlay();
                 if (episodes != null) episodes.rebind();
             });
@@ -288,25 +277,25 @@ final class DetailScreen extends Screen {
 
     private void apply() {
         Details d = details;
-        plot.setText(d.plot.isEmpty() ? "No description available." : d.plot);
+        plot.setText(d.plot.isEmpty() ? "لا يوجد وصف متاح." : d.plot);
         ArrayList<String> bits = new ArrayList<>();
         String tag = Names.tag(item.name);
         if (!tag.isEmpty() && !Groups.label(tag, false).equals(tag)) bits.add(Groups.label(tag, false));
         if (!d.year.isEmpty()) bits.add(d.year);
         if (!series && d.durMs > 0) bits.add(App.duration(d.durMs));
-        if (series && !d.seasons.isEmpty()) bits.add(d.seasons.size() + (d.seasons.size() == 1 ? " season" : " seasons"));
+        if (series && !d.seasons.isEmpty()) bits.add(d.seasons.size() + " مواسم");
         if (!d.genre.isEmpty()) bits.add(d.genre);
         float rating = d.rating > 0 ? d.rating : item.rating;
         if (rating > 0) bits.add(String.format(Locale.US, "%.1f / 10", rating));
         meta.setText(TextUtils.join("   ·   ", bits));
         StringBuilder sb = new StringBuilder();
-        if (!d.director.isEmpty()) sb.append("Director   ").append(d.director);
-        if (!d.cast.isEmpty()) sb.append(sb.length() > 0 ? "\n" : "").append("Cast   ").append(d.cast);
+        if (!d.director.isEmpty()) sb.append("إخراج: ").append(d.director);
+        if (!d.cast.isEmpty()) sb.append(sb.length() > 0 ? "\n" : "").append("بطولة: ").append(d.cast);
         credits.setText(sb);
         if (d.backdrop != null && !d.backdrop.isEmpty()) art.setWide(d.backdrop);
         if (series) {
             seasons.reload(false);
-            seasons.setVisibility(d.seasons.size() > 1 ? View.VISIBLE : View.INVISIBLE);
+            seasons.setVisibility(d.seasons.size() > 1 ? View.VISIBLE : View.GONE);
             Prog last = episodeProg.get(-1);
             int index = 0;
             if (last != null) {
@@ -329,7 +318,6 @@ final class DetailScreen extends Screen {
         episodes.reload(false);
     }
 
-    /** The episode Play should start: the one in progress, the one after the last finished, or the first. */
     private Episode upNext() {
         if (details == null || details.episodes.isEmpty()) return null;
         Prog last = episodeProg.get(-1);
@@ -348,10 +336,10 @@ final class DetailScreen extends Screen {
             Episode e = upNext();
             Prog p = e == null ? null : episodeProg.get(e.id);
             boolean resume = p != null && !p.done && p.pos > 0;
-            play.set(e == null ? "Play" : (resume ? "Resume " : "Play ") + e.label(), Glyph.PLAY);
+            play.set(e == null ? "تشغيل" : (resume ? "استكمال " : "تشغيل ") + e.label(), Glyph.PLAY);
         } else {
             boolean resume = movieProg != null && !movieProg.done && movieProg.pos > 15000;
-            play.set(resume ? "Resume at " + App.clock(movieProg.pos) : "Play", Glyph.PLAY);
+            play.set(resume ? "استكمال من " + App.clock(movieProg.pos) : "تشغيل", Glyph.PLAY);
             if (!resume && restart.isFocused()) play.requestFocus();
             restart.setVisibility(resume ? View.VISIBLE : View.GONE);
         }
@@ -361,11 +349,8 @@ final class DetailScreen extends Screen {
         if (series) {
             Episode e = upNext();
             if (e == null) {
-                if (details == null && !loading) {
-                    plot.setText("Loading…");
-                    onShow();
-                }
-                a.toast(details == null ? "Still loading episodes…" : "No episodes available");
+                if (details == null && !loading) { plot.setText("جاري التحميل..."); onShow(); }
+                a.toast(details == null ? "جاري تحميل الحلقات..." : "لا توجد حلقات متاحة");
                 return;
             }
             Prog p = episodeProg.get(e.id);
@@ -386,7 +371,7 @@ final class DetailScreen extends Screen {
         App.bg(() -> {
             App.db.setFav(item.kind, item.id, on);
             App.main(() -> {
-                a.toast(on ? "Added to My List" : "Removed from My List");
+                a.toast(on ? "تمت الإضافة لقائمتي" : "تمت الإزالة من قائمتي");
                 a.dataChanged();
             });
         });
