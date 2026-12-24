@@ -3,6 +3,7 @@ package tv.iptv.player;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Paint;
+import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
 import android.util.Log;
 import android.view.Gravity;
@@ -27,7 +28,6 @@ import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.Collections;
 
-/** Indeterminate progress: a quiet rotating arc. */
 final class Spinner extends View {
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -35,28 +35,22 @@ final class Spinner extends View {
         super(c);
         p.setStyle(Paint.Style.STROKE);
         p.setStrokeCap(Paint.Cap.ROUND);
-        p.setStrokeWidth(App.dp(3));
+        p.setStrokeWidth(App.dp(3.5f));
     }
 
     @Override
     protected void onDraw(Canvas c) {
-        float pad = App.dp(3), s = Math.min(getWidth(), getHeight());
+        float pad = App.dp(4), s = Math.min(getWidth(), getHeight());
         float angle = (SystemClock.uptimeMillis() % 900) / 900f * 360f;
-        p.setColor(0x33FFFFFF);
+        p.setColor(0x33D4AF37);
         c.drawArc(pad, pad, s - pad, s - pad, 0, 360, false, p);
-        p.setColor(Ui.TEXT);
-        c.drawArc(pad, pad, s - pad, s - pad, angle, 90, false, p);
-        if (getVisibility() == VISIBLE && isShown()) postInvalidateOnAnimation();
+        p.setColor(Ui.GOLD_BRIGHT);
+        c.drawArc(pad, pad, s - pad, s - pad, angle, 100, false, p);
+        if (getVisibility() == VISIBLE && isShown()) invalidate();
     }
 }
-
-/** Serves a one-page sign-in form to a phone on the same network, only while the sign-in screen is up. */
 final class PairServer {
-    interface Handler {
-        /** Returns null when the credentials worked, otherwise the message to show on the phone. */
-        String onCredentials(String server, String user, String pass);
-    }
-
+    interface Handler { String onCredentials(String server, String user, String pass); }
     static final int PORT = 8765;
     private ServerSocket socket;
     private volatile boolean running;
@@ -75,9 +69,7 @@ final class PairServer {
                 }
             }
             return fallback == null ? null : fallback + ":" + PORT;
-        } catch (Exception e) {
-            return null;
-        }
+        } catch (Exception e) { return null; }
     }
 
     void start(final Handler handler) {
@@ -100,10 +92,7 @@ final class PairServer {
 
     void stop() {
         running = false;
-        try {
-            if (socket != null) socket.close();
-        } catch (IOException ignored) {
-        }
+        try { if (socket != null) socket.close(); } catch (IOException ignored) {}
         socket = null;
     }
 
@@ -116,9 +105,7 @@ final class PairServer {
             while ((cur = in.read()) != -1) {
                 head.write(cur);
                 if (prev3 == '\r' && prev2 == '\n' && prev1 == '\r' && cur == '\n') break;
-                prev3 = prev2;
-                prev2 = prev1;
-                prev1 = cur;
+                prev3 = prev2; prev2 = prev1; prev1 = cur;
                 if (head.size() > 16384) return;
             }
             String[] lines = new String(head.toByteArray(), StandardCharsets.UTF_8).split("\r\n");
@@ -147,9 +134,7 @@ final class PairServer {
             } else {
                 respond(out, "text/html; charset=utf-8", PAGE);
             }
-        } catch (Exception e) {
-            Log.w(Xtream.TAG, "pairing request failed: " + e.getClass().getSimpleName());
-        }
+        } catch (Exception e) { Log.w(Xtream.TAG, "pairing request failed"); }
     }
 
     private static void respond(OutputStream out, String type, String content) throws IOException {
@@ -159,205 +144,222 @@ final class PairServer {
         out.write(bytes);
         out.flush();
     }
-
-    private static final String PAGE = "<!doctype html><html><head><meta charset='utf-8'>"
-            + "<meta name='viewport' content='width=device-width,initial-scale=1'><title>IPTV</title><style>"
-            + "body{margin:0;padding:28px 20px;background:#0c0c0f;color:#f5f5f7;font:16px -apple-system,Roboto,Segoe UI,sans-serif}"
-            + "form{max-width:420px;margin:0 auto}h1{font-size:26px;margin:0 0 6px}p{color:#a6a6ad;margin:0 0 22px;line-height:1.45}"
-            + "label{display:block;font-size:13px;color:#a6a6ad;margin:14px 0 6px}"
-            + "input{width:100%;box-sizing:border-box;padding:13px 16px;border-radius:12px;border:1px solid #2c2c33;background:#1b1b20;color:#f5f5f7;font-size:16px}"
-            + "button{width:100%;margin-top:24px;padding:14px;border:0;border-radius:999px;background:#f2f2f4;color:#101014;font-size:16px;font-weight:600}"
-            + "#m{margin-top:16px;color:#a6a6ad;min-height:22px}</style></head><body><form onsubmit='return go(event)'>"
-            + "<h1>Sign in to IPTV</h1><p>Enter the details from your subscription. They are sent straight to your TV.</p>"
-            + "<label for='s'>Server address</label><input id='s' placeholder='http://example.com:8080' autocapitalize='off' autocorrect='off' spellcheck='false' required>"
-            + "<label for='u'>Username</label><input id='u' autocapitalize='off' autocorrect='off' spellcheck='false' required>"
-            + "<label for='p'>Password</label><input id='p' autocapitalize='off' autocorrect='off' spellcheck='false' required>"
-            + "<button id='b'>Sign In on TV</button><div id='m' role='status'></div></form><script>"
-            + "function go(e){e.preventDefault();var m=document.getElementById('m'),b=document.getElementById('b');"
-            + "m.textContent='Checking\\u2026';b.disabled=true;"
-            + "fetch('/pair',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({"
-            + "server:document.getElementById('s').value,username:document.getElementById('u').value,password:document.getElementById('p').value})})"
-            + ".then(function(r){return r.json()}).then(function(j){b.disabled=false;"
-            + "m.textContent=j.ok?'Signed in. Your TV is loading your library.':j.error})"
-            + ".catch(function(){b.disabled=false;m.textContent='Could not reach the TV. Is the sign-in screen still open?'});return false}"
-            + "</script></body></html>";
+    private static final String PAGE =
+            "<!doctype html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>" +
+            "<meta name='viewport' content='width=device-width,initial-scale=1'>" +
+            "<title>waled tv VIP - تفعيل الاشتراك</title>" +
+            "<style>" +
+            "body{margin:0;background:#070d0c;color:#fff;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:16px}" +
+            ".card{background:linear-gradient(145deg,#0d1b18,#08100f);border:1px solid rgba(212,175,55,0.35);border-radius:18px;padding:28px 24px;max-width:400px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,0.75)}" +
+            ".logo{text-align:center;font-size:28px;font-weight:800;letter-spacing:1px;margin-bottom:6px;color:#fff}" +
+            ".logo span{color:#00c875}.badge{background:#d4af37;color:#000;font-size:11px;padding:2px 6px;border-radius:6px;vertical-align:super;margin-right:4px}" +
+            ".sub{text-align:center;color:#9ab0ab;font-size:14px;margin-bottom:24px}" +
+            "label{display:block;font-size:13px;color:#d4af37;margin-bottom:6px;font-weight:600}" +
+            "input{width:100%;box-sizing:border-box;background:#050908;border:1px solid #1e332e;border-radius:10px;padding:12px 14px;color:#fff;font-size:15px;margin-bottom:16px;outline:none;direction:ltr}" +
+            "input:focus{border-color:#00c875}" +
+            "button{width:100%;background:linear-gradient(90deg,#00a862,#00c875);color:#fff;border:none;border-radius:12px;padding:14px;font-size:16px;font-weight:700;cursor:pointer;margin-top:4px;box-shadow:0 6px 20px rgba(0,200,117,0.3)}" +
+            "button:disabled{opacity:0.6;cursor:not-allowed}" +
+            "#msg{margin-top:14px;text-align:center;font-size:14px;min-height:20px}" +
+            ".footer{margin-top:22px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.08);text-align:center;font-size:13px;color:#9ab0ab}" +
+            ".footer b{color:#d4af37;direction:ltr;display:inline-block}" +
+            "</style></head><body>" +
+            "<div class='card'>" +
+            "<div class='logo'>waled <span>tv</span><span class='badge'>VIP</span></div>" +
+            "<div class='sub'>أدخل بيانات الاشتراك لتفعيل الحساب على الشاشة</div>" +
+            "<form id='f'>" +
+            "<label>رابط السيرفر (Server URL)</label>" +
+            "<input id='s' placeholder='http://example.com:8080' required>" +
+            "<label>اسم المستخدم (Username)</label>" +
+            "<input id='u' placeholder='Username' required>" +
+            "<label>كلمة المرور (Password)</label>" +
+            "<input id='p' type='password' placeholder='Password' required>" +
+            "<button id='btn' type='submit'>تفعيل الاشتراك الآن</button>" +
+            "</form>" +
+            "<div id='msg'></div>" +
+            "<div class='footer'>للاستفسار وطلب الاشتراك تواصل معنا:<br><b>01002279723</b></div>" +
+            "</div>" +
+            "<script>" +
+            "const f=document.getElementById('f'),m=document.getElementById('msg'),b=document.getElementById('btn');" +
+            "f.onsubmit=async e=>{e.preventDefault();b.disabled=true;m.style.color='#d4af37';m.textContent='جاري التحقق من البيانات...';" +
+            "try{const r=await fetch('/pair',{method:'POST',headers:{'Content-Type':'application/json'}," +
+            "body:JSON.stringify({server:s.value.trim(),username:u.value.trim(),password:p.value.trim()})});" +
+            "const j=await r.json();if(j.ok){m.style.color='#00c875';m.textContent='تم التفعيل بنجاح! جاري تشغيل القنوات...';}" +
+            "else{m.style.color='#ff5c5c';m.textContent=j.error||'بيانات الدخول غير صحيحة';b.disabled=false;}}" +
+            "catch(err){m.style.color='#ff5c5c';m.textContent='تعذر الاتصال بالشاشة';b.disabled=false;}};" +
+            "</script></body></html>";
 }
+final class Gate extends FrameLayout {
+    interface Callback {
+        void onSuccess(String server, String user, String pass);
+    }
 
-/** Full-screen states that sit in front of the app: signing in, and the first library download. */
-final class Gate {
-    private final MainActivity a;
-    final FrameLayout view;
-    private final LinearLayout form, progress;
-    private final EditText server, user, pass;
-    private final TextView error, stage, detail, phone;
-    private final Btn go, retry, switchAccount;
+    private final PairServer pairServer = new PairServer();
+    private final EditText serverInput, userInput, passInput;
+    private final TextView statusText, loginBtn;
     private final Spinner spinner;
-    private final QrView qr;
-    private final PairServer pairing = new PairServer();
-    private boolean busy, hiding;
+    private final Callback callback;
 
-    Gate(final MainActivity a) {
-        this.a = a;
-        view = new FrameLayout(a);
-        view.setBackgroundColor(Ui.BG);
-        view.setVisibility(View.GONE);
+    Gate(Context c, Callback cb) {
+        super(c);
+        this.callback = cb;
+        setBackgroundColor(0xFF070D0C);
 
-        form = new LinearLayout(a);
-        form.setOrientation(LinearLayout.HORIZONTAL);
-        form.setGravity(Gravity.CENTER_VERTICAL);
-        form.setClipChildren(false);
+        LinearLayout root = new LinearLayout(c);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER);
+        int pad = App.dp(24);
+        root.setPadding(pad, pad, pad, pad);
 
-        LinearLayout left = new LinearLayout(a);
-        left.setOrientation(LinearLayout.VERTICAL);
-        left.setClipChildren(false);
-        TextView title = Ui.text(a, 30f, Ui.TEXT, Ui.BOLD);
-        title.setText("Sign In");
-        left.addView(title);
-        TextView sub = Ui.text(a, 14f, Ui.TEXT2, Ui.REG);
-        sub.setText("Use the details from your IPTV subscription.");
-        sub.setPadding(0, App.dp(6), 0, App.dp(18));
-        left.addView(sub);
-        server = Field.make(a, "Server address", EditorInfo.IME_ACTION_NEXT);
-        user = Field.make(a, "Username", EditorInfo.IME_ACTION_NEXT);
-        pass = Field.make(a, "Password", EditorInfo.IME_ACTION_DONE);
-        for (EditText e : new EditText[]{server, user, pass}) {
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, App.dp(44));
-            lp.bottomMargin = App.dp(10);
-            left.addView(e, lp);
-        }
-        pass.setOnEditorActionListener((v, id, ev) -> {
-            Field.keyboard(pass, false);
-            attempt();
-            return true;
-        });
-        go = new Btn(a, "Sign In", Glyph.NONE, this::attempt);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.topMargin = App.dp(10);
-        left.addView(go, lp);
-        error = Ui.text(a, 13f, Ui.TEXT2, Ui.REG);
-        error.setPadding(0, App.dp(14), 0, 0);
-        error.setMinLines(2);
-        left.addView(error, new LinearLayout.LayoutParams(-1, -2));
-        form.addView(left, new LinearLayout.LayoutParams(App.dp(380), -2));
+        LinearLayout card = new LinearLayout(c);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(App.dp(24), App.dp(24), App.dp(24), App.dp(24));
+        GradientDrawable cardBg = new GradientDrawable();
+        cardBg.setColor(0xFF0D1B18);
+        cardBg.setCornerRadius(App.dp(16));
+        cardBg.setStroke(App.dp(1), 0x55D4AF37);
+        card.setBackground(cardBg);
 
-        LinearLayout right = new LinearLayout(a);
-        right.setOrientation(LinearLayout.VERTICAL);
-        TextView alt = Ui.text(a, 16f, Ui.TEXT, Ui.MED);
-        alt.setText("Easier from your phone");
-        right.addView(alt);
-        phone = Ui.text(a, 14f, Ui.TEXT2, Ui.REG);
-        phone.setLineSpacing(App.dp(5), 1f);
-        phone.setPadding(0, App.dp(8), 0, 0);
-        right.addView(phone);
-        qr = new QrView(a);
-        LinearLayout.LayoutParams ql = new LinearLayout.LayoutParams(App.dp(150), App.dp(150));
-        ql.topMargin = App.dp(14);
-        ql.bottomMargin = App.dp(6);
-        // Above the text, so the on-screen keyboard (which rises from the bottom) never covers the code.
-        right.addView(qr, 1, ql);
-        lp = new LinearLayout.LayoutParams(App.dp(330), -2);
-        lp.leftMargin = App.dp(72);
-        form.addView(right, lp);
-        view.addView(form, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+        TextView title = new TextView(c);
+        title.setText("waled tv VIP");
+        title.setTextColor(Ui.GOLD_BRIGHT);
+        title.setTextSize(24);
+        title.setGravity(Gravity.CENTER);
+        card.addView(title);
 
-        progress = new LinearLayout(a);
-        progress.setOrientation(LinearLayout.VERTICAL);
-        progress.setGravity(Gravity.CENTER_HORIZONTAL);
-        progress.setClipChildren(false);
-        spinner = new Spinner(a);
-        progress.addView(spinner, new LinearLayout.LayoutParams(App.dp(34), App.dp(34)));
-        stage = Ui.text(a, 22f, Ui.TEXT, Ui.BOLD);
-        stage.setPadding(0, App.dp(22), 0, App.dp(8));
-        stage.setGravity(Gravity.CENTER);
-        progress.addView(stage);
-        detail = Ui.text(a, 14f, Ui.TEXT2, Ui.REG);
-        detail.setGravity(Gravity.CENTER);
-        progress.addView(detail);
-        retry = new Btn(a, "Try Again", Glyph.NONE, () -> a.sync(true));
-        lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.topMargin = App.dp(24);
-        progress.addView(retry, lp);
-        switchAccount = new Btn(a, "Use a Different Account", Glyph.NONE, a::signOut);
-        lp = new LinearLayout.LayoutParams(-2, -2);
-        lp.topMargin = App.dp(12);
-        progress.addView(switchAccount, lp);
-        view.addView(progress, new FrameLayout.LayoutParams(App.dp(520), -2, Gravity.CENTER));
-    }
-
-    /** False as soon as the fade-out starts, so the app behind it owns focus and Back straight away. */
-    boolean visible() { return view.getVisibility() == View.VISIBLE && !hiding; }
-
-    boolean signingIn() { return visible() && form.getVisibility() == View.VISIBLE; }
-
-    void showSignIn() {
-        hiding = false;
-        view.animate().cancel();
-        view.setVisibility(View.VISIBLE);
-        view.setAlpha(1f);
-        form.setVisibility(View.VISIBLE);
-        progress.setVisibility(View.GONE);
-        error.setText("");
         String addr = PairServer.address();
-        phone.setText(addr == null ? "Connect the TV to your network to sign in from a phone."
-                : "On the same Wi-Fi, scan this code with your phone's camera, or open\nhttp://" + addr);
-        qr.setText(addr == null ? null : "http://" + addr);
-        pairing.start((s, u, p) -> {
-            String err = Xtream.signIn(s, u, p);
-            if (err == null) App.main(a::onSignedIn);
-            return err;
-        });
-        server.requestFocus();
+        if (addr != null) {
+            TextView pairHint = new TextView(c);
+            pairHint.setText("للتفعيل السريع من هاتفك افتح المتصفح واكتب:\nhttp://" + addr);
+            pairHint.setTextColor(0xFF00C875);
+            pairHint.setTextSize(13);
+            pairHint.setGravity(Gravity.CENTER);
+            pairHint.setPadding(0, App.dp(8), 0, App.dp(16));
+            card.addView(pairHint);
+        }
+
+        serverInput = createInput(c, "رابط السيرفر (http://...)", EditorInfo.TYPE_TEXT_VARIATION_URI);
+        userInput = createInput(c, "اسم المستخدم (Username)", EditorInfo.TYPE_CLASS_TEXT);
+        passInput = createInput(c, "كلمة المرور (Password)", EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_VARIATION_PASSWORD);
+
+        card.addView(serverInput);
+        card.addView(userInput);
+        card.addView(passInput);
+
+        loginBtn = new TextView(c);
+        loginBtn.setText("تسجيل الدخول");
+        loginBtn.setTextColor(0xFFFFFFFF);
+        loginBtn.setTextSize(16);
+        loginBtn.setGravity(Gravity.CENTER);
+        loginBtn.setPadding(0, App.dp(12), 0, App.dp(12));
+        loginBtn.setFocusable(true);
+        GradientDrawable btnBg = new GradientDrawable();
+        btnBg.setColor(0xFF00A862);
+        btnBg.setCornerRadius(App.dp(10));
+        loginBtn.setBackground(btnBg);
+        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, -2);
+        btnLp.topMargin = App.dp(12);
+        card.addView(loginBtn, btnLp);
+
+        spinner = new Spinner(c);
+        spinner.setVisibility(GONE);
+        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(App.dp(32), App.dp(32));
+        spLp.gravity = Gravity.CENTER;
+        spLp.topMargin = App.dp(12);
+        card.addView(spinner, spLp);
+
+        statusText = new TextView(c);
+        statusText.setTextColor(0xFFFF6B6B);
+        statusText.setTextSize(13);
+        statusText.setGravity(Gravity.CENTER);
+        statusText.setPadding(0, App.dp(8), 0, 0);
+        card.addView(statusText);
+
+        TextView support = new TextView(c);
+        support.setText("للاستفسار والاشتراك: 01002279723");
+        support.setTextColor(0xFFD4AF37);
+        support.setTextSize(13);
+        support.setGravity(Gravity.CENTER);
+        support.setPadding(0, App.dp(16), 0, 0);
+        card.addView(support);
+
+        LayoutParams cardLp = new LayoutParams(App.dp(420), -2);
+        cardLp.gravity = Gravity.CENTER;
+        root.addView(card, cardLp);
+        addView(root, new LayoutParams(-1, -1));
+
+        loginBtn.setOnClickListener(v -> submit(
+                serverInput.getText().toString().trim(),
+                userInput.getText().toString().trim(),
+                passInput.getText().toString().trim()
+        ));
     }
 
-    private void attempt() {
-        if (busy) return;
-        busy = true;
-        error.setText("Signing in…");
-        final String s = server.getText().toString(), u = user.getText().toString(), p = pass.getText().toString();
-        App.net(() -> {
-            final String err = Xtream.signIn(s, u, p);
-            App.main(() -> {
-                busy = false;
-                if (err == null) a.onSignedIn(); else error.setText(err);
+    private EditText createInput(Context c, String hint, int inputType) {
+        EditText et = new EditText(c);
+        et.setHint(hint);
+        et.setHintTextColor(0xFF6E8580);
+        et.setTextColor(0xFFFFFFFF);
+        et.setTextSize(14);
+        et.setInputType(inputType);
+        et.setSingleLine(true);
+        et.setPadding(App.dp(12), App.dp(10), App.dp(12), App.dp(10));
+        GradientDrawable bg = new GradientDrawable();
+        bg.setColor(0xFF050908);
+        bg.setCornerRadius(App.dp(8));
+        bg.setStroke(App.dp(1), 0xFF1E332E);
+        et.setBackground(bg);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.bottomMargin = App.dp(10);
+        et.setLayoutParams(lp);
+        return et;
+    }
+
+    private void submit(String server, String user, String pass) {
+        if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) {
+            statusText.setText("يرجى إدخال جميع البيانات المطلوبة");
+            return;
+        }
+        setLoading(true);
+        statusText.setText("");
+        if (callback != null) {
+            callback.onSuccess(server, user, pass);
+        }
+    }
+
+    void setLoading(boolean loading) {
+        post(() -> {
+            spinner.setVisibility(loading ? VISIBLE : GONE);
+            loginBtn.setEnabled(!loading);
+        });
+    }
+
+    void showError(String msg) {
+        post(() -> {
+            setLoading(false);
+            statusText.setText(msg);
+        });
+    }
+
+    @Override
+    protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        pairServer.start((server, user, pass) -> {
+            if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) {
+                return "يرجى ملء جميع الحقول";
+            }
+            post(() -> {
+                serverInput.setText(server);
+                userInput.setText(user);
+                passInput.setText(pass);
+                submit(server, user, pass);
             });
+            return null;
         });
     }
 
-    void showProgress(String title, String text) {
-        pairing.stop();
-        hiding = false;
-        view.animate().cancel();
-        view.setVisibility(View.VISIBLE);
-        view.setAlpha(1f);
-        form.setVisibility(View.GONE);
-        progress.setVisibility(View.VISIBLE);
-        spinner.setVisibility(View.VISIBLE);
-        retry.setVisibility(View.GONE);
-        switchAccount.setVisibility(View.GONE);
-        stage.setText(title);
-        detail.setText(text);
-        spinner.setFocusable(true);
-        spinner.requestFocus();
-    }
-
-    void setProgress(String text) { detail.setText(text); }
-
-    void showFailure(String title, String text) {
-        showProgress(title, text);
-        spinner.setVisibility(View.INVISIBLE);
-        retry.setVisibility(View.VISIBLE);
-        switchAccount.setVisibility(View.VISIBLE);
-        retry.requestFocus();
-    }
-
-    void hide() {
-        pairing.stop();
-        if (!visible()) return;
-        hiding = true;
-        view.animate().alpha(0f).setDuration(Ui.ms(260)).withEndAction(() -> {
-            if (!hiding) return;
-            hiding = false;
-            view.setVisibility(View.GONE);
-        }).start();
+    @Override
+    protected void onDetachedFromWindow() {
+        pairServer.stop();
+        super.onDetachedFromWindow();
     }
 }
