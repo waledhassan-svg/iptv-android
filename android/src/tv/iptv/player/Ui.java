@@ -1,4 +1,18 @@
-static final int BG = 0xFF071210;
+package tv.iptv.player;
+
+import android.animation.TimeInterpolator;
+import android.content.Context;
+import android.graphics.Paint;
+import android.graphics.Typeface;
+import android.text.TextPaint;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.animation.DecelerateInterpolator;
+import android.widget.TextView;
+
+/** Visual language: Shahid VIP emerald & gold dark luxury canvas. */
+final class Ui {
+    static final int BG = 0xFF071210;
     static final int GOLD = 0xFFD4AF37;
     static final int GOLD_BRIGHT = 0xFFF3D066;
     static final int GOLD_DIM = 0x55D4AF37;
@@ -11,18 +25,6 @@ static final int BG = 0xFF071210;
     static final int FOCUS = 0xFF00C875;
     static final int ON_FOCUS = 0xFF071210;
     static final int ON_FOCUS2 = 0xFF1B3A35;
-    static final int GOLD = 0xFFD4AF37;
-    static final int GOLD_BRIGHT = 0xFFF3D066;
-    static final int GOLD_DIM = 0x55D4AF37;
-    static final int TEXT = 0xFFF5F5F7;
-    static final int TEXT2 = 0xFFB8BCC8;
-    static final int TEXT3 = 0xFF8A8F9E;
-    static final int FILL = 0xFF141821;
-    static final int FILL_HI = 0xFF1E2433;
-    static final int SELECTED = 0x33D4AF37;
-    static final int FOCUS = 0xFFD4AF37;
-    static final int ON_FOCUS = 0xFF0A0C10;
-    static final int ON_FOCUS2 = 0xFF222630;
 
     static final int EDGE = 44, EDGE_V = 24;
 
