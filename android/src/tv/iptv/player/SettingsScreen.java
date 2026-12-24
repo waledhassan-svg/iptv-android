@@ -14,11 +14,19 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Set;
 
-/** The handful of things worth changing, plus what the subscription looks like. */
+/** شاشة الإعدادات وتفاصيل الاشتراك لمنصة waled tv VIP */
 final class SettingsScreen extends Screen {
     private static final int REFRESH = 0, LANGS = 1, REGIONS = 2, ADULT = 3, HIDDEN = 4, FORMAT = 5, HISTORY = 6, SIGN_OUT = 7;
-    private static final String[] LABELS = {"Refresh Library", "Movie & Series Languages", "Live TV Regions", "Adult Content",
-            "Hidden Categories", "Live Stream Format", "Clear Watch History", "Sign Out"};
+    private static final String[] LABELS = {
+            "تحديث المكتبة",
+            "لغات الأفلام والمسلسلات",
+            "مناطق البث المباشر",
+            "محتوى الكبار",
+            "الأقسام المخفية",
+            "صيغة البث المباشر",
+            "مسح سجل المشاهدة",
+            "تسجيل الخروج"
+    };
     private RList list;
     private TextView account;
     private final String[] trail = new String[LABELS.length];
@@ -69,7 +77,7 @@ final class SettingsScreen extends Screen {
     @Override
     View entry() { return list; }
 
-    /** Shown in the first row while a library refresh is running. */
+    /** يظهر في الصف الأول أثناء تحديث المكتبة */
     void syncStatus(String text) {
         if (!built()) return;
         trail[REFRESH] = text;
@@ -78,11 +86,11 @@ final class SettingsScreen extends Screen {
 
     private static String chosen(String key, boolean live) {
         Set<String> on = App.prefs.getStringSet(key, new HashSet<String>());
-        if (on.isEmpty()) return "All";
+        if (on.isEmpty()) return "الكل";
         ArrayList<String> names = new ArrayList<>();
         for (String code : on) names.add(Groups.label(code, live));
         java.util.Collections.sort(names);
-        return names.size() > 2 ? names.size() + " selected" : TextUtils.join(", ", names);
+        return names.size() > 2 ? names.size() + " محدد" : TextUtils.join("، ", names);
     }
 
     @Override
@@ -97,8 +105,8 @@ final class SettingsScreen extends Screen {
                 if (!a.syncing()) trail[REFRESH] = ago(App.prefs.getLong("synced", 0));
                 trail[LANGS] = chosen("lang_on", false);
                 trail[REGIONS] = chosen("region_on", true);
-                trail[ADULT] = App.prefs.getBoolean("adult", false) ? "Shown" : "Hidden";
-                trail[HIDDEN] = hidden == 0 ? "None" : String.valueOf(hidden);
+                trail[ADULT] = App.prefs.getBoolean("adult", false) ? "معروض" : "مخفي";
+                trail[HIDDEN] = hidden == 0 ? "لا يوجد" : String.valueOf(hidden);
                 trail[FORMAT] = "ts".equals(a.liveFormat()) ? "MPEG-TS" : "HLS";
                 list.rebind();
                 account.setText(summary(live, vod, ser));
@@ -107,38 +115,39 @@ final class SettingsScreen extends Screen {
     }
 
     private static String ago(long when) {
-        if (when <= 0) return "Never";
+        if (when <= 0) return "أبداً";
         long min = (System.currentTimeMillis() - when) / 60000;
-        if (min < 2) return "Just now";
-        if (min < 60) return min + " min ago";
-        if (min < 48 * 60) return (min / 60) + " h ago";
-        return (min / 1440) + " days ago";
+        if (min < 2) return "الآن";
+        if (min < 60) return "منذ " + min + " دقيقة";
+        if (min < 48 * 60) return "منذ " + (min / 60) + " ساعة";
+        return "منذ " + (min / 1440) + " يوم";
     }
 
     private CharSequence summary(int live, int vod, int series) {
         StringBuilder sb = new StringBuilder();
         long exp = App.prefs.getLong("acct_exp", 0);
         String status = App.prefs.getString("acct_status", "");
-        sb.append("SUBSCRIPTION\n");
-        sb.append(status.isEmpty() ? "Active" : status);
-        if (App.prefs.getBoolean("acct_trial", false)) sb.append(" (trial)");
+        sb.append("حالة الاشتراك\n");
+        sb.append(status.isEmpty() || "Active".equalsIgnoreCase(status) ? "نشط (Active)" : status);
+        if (App.prefs.getBoolean("acct_trial", false)) sb.append(" (تجريبي)");
         sb.append('\n');
         if (exp > 0) {
             long days = (exp * 1000 - System.currentTimeMillis()) / 86400000L;
-            sb.append("Expires ").append(new SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH).format(new Date(exp * 1000)));
-            sb.append(days >= 0 ? "  ·  " + days + " days left" : "  ·  expired").append('\n');
+            sb.append("ينتهي في ").append(new SimpleDateFormat("d MMMM yyyy", Locale.ENGLISH).format(new Date(exp * 1000)));
+            sb.append(days >= 0 ? "  ·  متبقي " + days + " يوم" : "  ·  منتهي").append('\n');
         } else {
-            sb.append("No expiry date\n");
+            sb.append("بدون تاريخ انتهاء\n");
         }
         int max = App.prefs.getInt("acct_max", 1);
-        sb.append(max).append(max == 1 ? " screen at a time\n" : " screens at a time\n");
+        sb.append(max).append(max == 1 ? " شاشة في نفس الوقت\n" : " شاشات في نفس الوقت\n");
         String host = Uri.parse(Xtream.server()).getHost();
-        sb.append("Server  ").append(host == null ? "" : host).append("\n\n");
-        sb.append("LIBRARY\n");
-        sb.append(Ui.count(live)).append(" channels\n");
-        sb.append(Ui.count(vod)).append(" movies\n");
-        sb.append(Ui.count(series)).append(" series\n\n");
-        sb.append("IPTV 2.0");
+        sb.append("السيرفر: ").append(host == null ? "" : host).append("\n\n");
+        sb.append("المكتبة المتاحة\n");
+        sb.append(Ui.count(live)).append(" قناة مباشرة\n");
+        sb.append(Ui.count(vod)).append(" فيلم\n");
+        sb.append(Ui.count(series)).append(" مسلسل\n\n");
+        sb.append("waled tv VIP\n");
+        sb.append("للاستفسار والدعم الفني: 01002279723");
         return sb;
     }
 
@@ -156,7 +165,7 @@ final class SettingsScreen extends Screen {
             case ADULT: {
                 final boolean show = !App.prefs.getBoolean("adult", false);
                 App.prefs.edit().putBoolean("adult", show).apply();
-                trail[ADULT] = show ? "Shown" : "Hidden";
+                trail[ADULT] = show ? "معروض" : "مخفي";
                 list.rebind(ADULT);
                 App.bg(() -> {
                     App.db.applyGroups();
@@ -176,22 +185,22 @@ final class SettingsScreen extends Screen {
             }
             case HISTORY: {
                 List<Sheet.Option> o = new ArrayList<>();
-                o.add(new Sheet.Option("Clear History", () -> App.bg(() -> {
+                o.add(new Sheet.Option("مسح السجل", () -> App.bg(() -> {
                     App.db.clearHistory();
                     App.main(() -> {
-                        a.toast("Watch history cleared");
+                        a.toast("تم مسح سجل المشاهدة");
                         a.dataChanged();
                     });
                 })));
-                o.add(new Sheet.Option("Cancel", null));
-                a.sheet.show("Clear watch history?", "Removes resume points and recently watched channels.", o, 1);
+                o.add(new Sheet.Option("إلغاء", null));
+                a.sheet.show("مسح سجل المشاهدة؟", "سيؤدي هذا إلى إزالة نقاط الاستكمال والقنوات المشاهدة مؤخراً.", o, 1);
                 break;
             }
             default: {
                 List<Sheet.Option> o = new ArrayList<>();
-                o.add(new Sheet.Option("Sign Out", a::signOut));
-                o.add(new Sheet.Option("Cancel", null));
-                a.sheet.show("Sign out?", "Your favourites and watch history on this TV will be removed.", o, 1);
+                o.add(new Sheet.Option("تسجيل الخروج", a::signOut));
+                o.add(new Sheet.Option("إلغاء", null));
+                a.sheet.show("تسجيل الخروج؟", "سيتم حذف بيانات الدخول والمفضلة وسجل المشاهدة من هذا الجهاز.", o, 1);
             }
         }
     }
@@ -199,7 +208,7 @@ final class SettingsScreen extends Screen {
     private void showHidden() {
         App.bg(() -> {
             final List<Sheet.Option> o = new ArrayList<>();
-            final String[] kinds = {"Live TV", "Movies", "Series"};
+            final String[] kinds = {"البث المباشر", "الأفلام", "المسلسلات"};
             for (int k = 0; k < 3; k++) {
                 final int kind = k;
                 for (final Cat c : App.db.cats(k, true)) {
@@ -207,7 +216,7 @@ final class SettingsScreen extends Screen {
                     o.add(new Sheet.Option(Groups.clean(kind, c.name), kinds[k], Glyph.NONE, () -> App.bg(() -> {
                         App.db.setCatFlags(kind, c.id, false, c.pinned);
                         App.main(() -> {
-                            a.toast("“" + Groups.clean(kind, c.name) + "” is visible again");
+                            a.toast("تم إظهار قسم “" + Groups.clean(kind, c.name) + "” مرة أخرى");
                             a.dataChanged();
                         });
                     })));
@@ -215,10 +224,10 @@ final class SettingsScreen extends Screen {
             }
             App.main(() -> {
                 if (o.isEmpty()) {
-                    a.toast("Nothing hidden. Hold OK on a category to hide it.");
+                    a.toast("لا توجد أقسام مخفية. اضغط مطولاً على OK لإخفاء أي قسم.");
                     return;
                 }
-                a.sheet.show("Hidden Categories", "Choose one to show it again.", o, 0);
+                a.sheet.show("الأقسام المخفية", "اختر قسماً لإظهاره مرة أخرى.", o, 0);
             });
         });
     }
