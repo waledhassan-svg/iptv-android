@@ -203,6 +203,11 @@ final class Gate {
         view.setBackgroundColor(Ui.BG);
         view.setVisibility(View.GONE);
 
+        android.widget.ImageView loginBgImg = new android.widget.ImageView(activity);
+        loginBgImg.setImageResource(R.drawable.login_bg);
+        loginBgImg.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        view.addView(loginBgImg, new FrameLayout.LayoutParams(-1, -1));
+
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(App.dp(28), App.dp(26), App.dp(28), App.dp(26));
