@@ -4,6 +4,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -40,25 +41,45 @@ final class HomeScreen extends Screen {
         column.setClipChildren(false);
         column.setPadding(0, App.dp(8), 0, App.dp(Ui.EDGE_V + 16));
 
-        // --- البانر الرئيسي الفخم (Hero Banner - خلفية مصوّرة ستايل شاهد VIP) ---
+        // --- حاوية البانر الرئيسي بمقاس مضبوط 100% داخل إطار الشاشة ---
+        FrameLayout heroFrame = new FrameLayout(a);
+        GradientDrawable frameBorder = new GradientDrawable();
+        frameBorder.setCornerRadius(App.dp(14));
+        frameBorder.setStroke(App.dp(1.5f), Ui.GOLD);
+        heroFrame.setBackground(frameBorder);
+        if (android.os.Build.VERSION.SDK_INT >= 21) {
+            heroFrame.setClipToOutline(true);
+        }
+
+        // صورة الخلفية مضبوطة على مقاس البانر فقط دون تكبير الشاشة
+        ImageView bgImg = new ImageView(a);
+        bgImg.setImageResource(R.drawable.hero_bg);
+        bgImg.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        heroFrame.addView(bgImg, new FrameLayout.LayoutParams(-1, -1));
+
+        // طبقة تظليل خفيفة لإبراز النصوص بوضوح
+        View overlay = new View(a);
+        overlay.setBackgroundColor(0x55071210);
+        heroFrame.addView(overlay, new FrameLayout.LayoutParams(-1, -1));
+
         LinearLayout heroBanner = new LinearLayout(a);
         heroBanner.setOrientation(LinearLayout.VERTICAL);
-        heroBanner.setPadding(App.dp(28), App.dp(26), App.dp(28), App.dp(22));
-        heroBanner.setBackgroundResource(R.drawable.hero_bg);
+        heroBanner.setGravity(Gravity.CENTER_VERTICAL);
+        heroBanner.setPadding(App.dp(24), App.dp(16), App.dp(24), App.dp(16));
 
         // الصف العلوي للبانر: الشعار + شارة VIP + رقم الدعم
         LinearLayout topRow = new LinearLayout(a);
         topRow.setOrientation(LinearLayout.HORIZONTAL);
         topRow.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView brandTitle = Ui.text(a, 26f, 0xFFFFFFFF, Ui.BOLD);
+        TextView brandTitle = Ui.text(a, 24f, 0xFFFFFFFF, Ui.BOLD);
         brandTitle.setText("waled tv ");
         brandTitle.setShadowLayer(App.dp(6), 0, App.dp(2), 0xFF000000);
         topRow.addView(brandTitle);
 
-        TextView vipBadge = Ui.text(a, 13f, 0xFF071210, Ui.BOLD);
+        TextView vipBadge = Ui.text(a, 12f, 0xFF071210, Ui.BOLD);
         vipBadge.setText(" VIP ");
-        vipBadge.setPadding(App.dp(9), App.dp(3), App.dp(9), App.dp(3));
+        vipBadge.setPadding(App.dp(8), App.dp(3), App.dp(8), App.dp(3));
         GradientDrawable vipBg = new GradientDrawable();
         vipBg.setColor(Ui.GOLD_BRIGHT);
         vipBg.setCornerRadius(App.dp(6));
@@ -68,9 +89,9 @@ final class HomeScreen extends Screen {
         View spacer = new View(a);
         topRow.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
 
-        TextView supportBadge = Ui.text(a, 14f, 0xFFFFFFFF, Ui.BOLD);
+        TextView supportBadge = Ui.text(a, 13.5f, 0xFFFFFFFF, Ui.BOLD);
         supportBadge.setText("  للاستفسار والاشتراك: 01002279723  ");
-        supportBadge.setPadding(App.dp(16), App.dp(8), App.dp(16), App.dp(8));
+        supportBadge.setPadding(App.dp(14), App.dp(7), App.dp(14), App.dp(7));
         GradientDrawable supBg = new GradientDrawable();
         supBg.setColor(0xE600A862);
         supBg.setCornerRadius(App.dp(20));
@@ -81,18 +102,18 @@ final class HomeScreen extends Screen {
         heroBanner.addView(topRow, new LinearLayout.LayoutParams(-1, -2));
 
         // الوصف السينمائي في منتصف البانر
-        TextView heroDesc = Ui.text(a, 15.5f, 0xFFFFFFFF, Ui.MED);
+        TextView heroDesc = Ui.text(a, 14.5f, 0xFFFFFFFF, Ui.MED);
         heroDesc.setText("الترفيه كما يجب أن يكون  •  أحدث الأفلام والمسلسلات والبطولات الحصرية بجودة 4K");
         heroDesc.setShadowLayer(App.dp(6), 0, App.dp(2), 0xFF000000);
-        heroDesc.setPadding(0, App.dp(14), 0, App.dp(14));
+        heroDesc.setPadding(0, App.dp(10), 0, App.dp(12));
         heroBanner.addView(heroDesc);
 
         // شريط ميعاد انتهاء التجديد فقط
-        subInfo = Ui.text(a, 14.5f, Ui.GOLD_BRIGHT, Ui.BOLD);
+        subInfo = Ui.text(a, 14f, Ui.GOLD_BRIGHT, Ui.BOLD);
         subInfo.setGravity(Gravity.CENTER);
-        subInfo.setPadding(App.dp(18), App.dp(8), App.dp(18), App.dp(8));
+        subInfo.setPadding(App.dp(16), App.dp(7), App.dp(16), App.dp(7));
         GradientDrawable subBg = new GradientDrawable();
-        subBg.setColor(0xCC071210);
+        subBg.setColor(0xD9071210);
         subBg.setCornerRadius(App.dp(10));
         subBg.setStroke(App.dp(1.5f), Ui.GOLD);
         subInfo.setBackground(subBg);
@@ -101,11 +122,13 @@ final class HomeScreen extends Screen {
         subLp.gravity = Gravity.END;
         heroBanner.addView(subInfo, subLp);
 
-        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, -2);
+        heroFrame.addView(heroBanner, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout.LayoutParams heroLp = new LinearLayout.LayoutParams(-1, App.dp(165));
         heroLp.leftMargin = App.dp(Ui.EDGE);
         heroLp.rightMargin = App.dp(Ui.EDGE);
-        heroLp.bottomMargin = App.dp(16);
-        column.addView(heroBanner, heroLp);
+        heroLp.bottomMargin = App.dp(12);
+        column.addView(heroFrame, heroLp);
 
         rails = new Rail[]{
                 live = new Rail(a, "البث المباشر (Live TV)", Rail.CATS, scroll),
