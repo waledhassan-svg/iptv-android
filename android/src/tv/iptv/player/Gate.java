@@ -188,67 +188,59 @@ final class PairServer {
             "catch(err){m.style.color='#ff5c5c';m.textContent='تعذر الاتصال بالشاشة';b.disabled=false;}};" +
             "</script></body></html>";
 }
-final class Gate extends FrameLayout {
-    interface Callback {
-        void onSuccess(String server, String user, String pass);
-    }
-
+final class Gate {
+    final FrameLayout view;
+    private final MainActivity app;
     private final PairServer pairServer = new PairServer();
+    private final LinearLayout formBox, progressBox;
     private final EditText serverInput, userInput, passInput;
-    private final TextView statusText, loginBtn;
+    private final TextView statusText, loginBtn, progTitle, progSub, retryBtn;
     private final Spinner spinner;
-    private final Callback callback;
 
-    Gate(Context c, Callback cb) {
-        super(c);
-        this.callback = cb;
-        setBackgroundColor(0xFF070D0C);
+    Gate(MainActivity activity) {
+        this.app = activity;
+        view = new FrameLayout(activity);
+        view.setBackgroundColor(Ui.BG);
+        view.setVisibility(View.GONE);
 
-        LinearLayout root = new LinearLayout(c);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        int pad = App.dp(24);
-        root.setPadding(pad, pad, pad, pad);
-
-        LinearLayout card = new LinearLayout(c);
+        LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(App.dp(24), App.dp(24), App.dp(24), App.dp(24));
+        card.setPadding(App.dp(28), App.dp(26), App.dp(28), App.dp(26));
         GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(0xFF0D1B18);
+        cardBg.setColor(Ui.FILL);
         cardBg.setCornerRadius(App.dp(16));
-        cardBg.setStroke(App.dp(1), 0x55D4AF37);
+        cardBg.setStroke(App.dp(1), Ui.GOLD_DIM);
         card.setBackground(cardBg);
 
-        TextView title = new TextView(c);
+        // عنوان المنصة
+        TextView title = Ui.text(activity, 24f, Ui.GOLD_BRIGHT, Ui.BOLD);
         title.setText("waled tv VIP");
-        title.setTextColor(Ui.GOLD_BRIGHT);
-        title.setTextSize(24);
         title.setGravity(Gravity.CENTER);
         card.addView(title);
 
+        // --- حاوية نموذج تسجيل الدخول ---
+        formBox = new LinearLayout(activity);
+        formBox.setOrientation(LinearLayout.VERTICAL);
+
         String addr = PairServer.address();
         if (addr != null) {
-            TextView pairHint = new TextView(c);
+            TextView pairHint = Ui.text(activity, 13f, 0xFF00C875, Ui.MED);
             pairHint.setText("للتفعيل السريع من هاتفك افتح المتصفح واكتب:\nhttp://" + addr);
-            pairHint.setTextColor(0xFF00C875);
-            pairHint.setTextSize(13);
             pairHint.setGravity(Gravity.CENTER);
-            pairHint.setPadding(0, App.dp(8), 0, App.dp(16));
-            card.addView(pairHint);
+            pairHint.setPadding(0, App.dp(8), 0, App.dp(14));
+            formBox.addView(pairHint);
         }
 
-        serverInput = createInput(c, "رابط السيرفر (http://...)", EditorInfo.TYPE_TEXT_VARIATION_URI);
-        userInput = createInput(c, "اسم المستخدم (Username)", EditorInfo.TYPE_CLASS_TEXT);
-        passInput = createInput(c, "كلمة المرور (Password)", EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_VARIATION_PASSWORD);
+        serverInput = createInput(activity, "رابط السيرفر (http://...)", EditorInfo.TYPE_TEXT_VARIATION_URI);
+        userInput = createInput(activity, "اسم المستخدم (Username)", EditorInfo.TYPE_CLASS_TEXT);
+        passInput = createInput(activity, "كلمة المرور (Password)", EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_VARIATION_PASSWORD);
 
-        card.addView(serverInput);
-        card.addView(userInput);
-        card.addView(passInput);
+        formBox.addView(serverInput);
+        formBox.addView(userInput);
+        formBox.addView(passInput);
 
-        loginBtn = new TextView(c);
+        loginBtn = Ui.text(activity, 16f, 0xFFFFFFFF, Ui.BOLD);
         loginBtn.setText("تسجيل الدخول");
-        loginBtn.setTextColor(0xFFFFFFFF);
-        loginBtn.setTextSize(16);
         loginBtn.setGravity(Gravity.CENTER);
         loginBtn.setPadding(0, App.dp(12), 0, App.dp(12));
         loginBtn.setFocusable(true);
@@ -257,56 +249,85 @@ final class Gate extends FrameLayout {
         btnBg.setCornerRadius(App.dp(10));
         loginBtn.setBackground(btnBg);
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, -2);
-        btnLp.topMargin = App.dp(12);
-        card.addView(loginBtn, btnLp);
+        btnLp.topMargin = App.dp(10);
+        formBox.addView(loginBtn, btnLp);
 
-        spinner = new Spinner(c);
-        spinner.setVisibility(GONE);
-        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(App.dp(32), App.dp(32));
-        spLp.gravity = Gravity.CENTER;
-        spLp.topMargin = App.dp(12);
-        card.addView(spinner, spLp);
-
-        statusText = new TextView(c);
-        statusText.setTextColor(0xFFFF6B6B);
-        statusText.setTextSize(13);
+        statusText = Ui.text(activity, 13f, 0xFFFF6B6B, Ui.REG);
         statusText.setGravity(Gravity.CENTER);
-        statusText.setPadding(0, App.dp(8), 0, 0);
-        card.addView(statusText);
+        statusText.setPadding(0, App.dp(10), 0, 0);
+        formBox.addView(statusText);
 
-        TextView support = new TextView(c);
+        card.addView(formBox);
+
+        // --- حاوية التحميل والمزامنة ---
+        progressBox = new LinearLayout(activity);
+        progressBox.setOrientation(LinearLayout.VERTICAL);
+        progressBox.setGravity(Gravity.CENTER);
+        progressBox.setVisibility(View.GONE);
+        progressBox.setPadding(0, App.dp(16), 0, App.dp(8));
+
+        spinner = new Spinner(activity);
+        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(App.dp(40), App.dp(40));
+        spLp.gravity = Gravity.CENTER;
+        progressBox.addView(spinner, spLp);
+
+        progTitle = Ui.text(activity, 17f, Ui.TEXT, Ui.BOLD);
+        progTitle.setGravity(Gravity.CENTER);
+        progTitle.setPadding(0, App.dp(14), 0, App.dp(4));
+        progressBox.addView(progTitle);
+
+        progSub = Ui.text(activity, 13.5f, Ui.TEXT2, Ui.REG);
+        progSub.setGravity(Gravity.CENTER);
+        progressBox.addView(progSub);
+
+        retryBtn = Ui.text(activity, 14f, Ui.ON_FOCUS, Ui.BOLD);
+        retryBtn.setText("إعادة المحاولة / تعديل البيانات");
+        retryBtn.setGravity(Gravity.CENTER);
+        retryBtn.setPadding(App.dp(20), App.dp(10), App.dp(20), App.dp(10));
+        retryBtn.setFocusable(true);
+        retryBtn.setVisibility(View.GONE);
+        GradientDrawable retryBg = new GradientDrawable();
+        retryBg.setColor(Ui.GOLD);
+        retryBg.setCornerRadius(App.dp(8));
+        retryBtn.setBackground(retryBg);
+        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-2, -2);
+        rLp.topMargin = App.dp(16);
+        progressBox.addView(retryBtn, rLp);
+
+        card.addView(progressBox);
+
+        // تذييل رقم الدعم والاشتراك
+        TextView support = Ui.text(activity, 13f, Ui.GOLD, Ui.MED);
         support.setText("للاستفسار والاشتراك: 01002279723");
-        support.setTextColor(0xFFD4AF37);
-        support.setTextSize(13);
         support.setGravity(Gravity.CENTER);
-        support.setPadding(0, App.dp(16), 0, 0);
+        support.setPadding(0, App.dp(18), 0, 0);
         card.addView(support);
 
-        LayoutParams cardLp = new LayoutParams(App.dp(420), -2);
-        cardLp.gravity = Gravity.CENTER;
-        root.addView(card, cardLp);
-        addView(root, new LayoutParams(-1, -1));
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(440), -2, Gravity.CENTER);
+        view.addView(card, cardLp);
 
-        loginBtn.setOnClickListener(v -> submit(
+        loginBtn.setOnClickListener(v -> attemptLogin(
                 serverInput.getText().toString().trim(),
                 userInput.getText().toString().trim(),
                 passInput.getText().toString().trim()
         ));
+
+        retryBtn.setOnClickListener(v -> showSignIn());
     }
 
     private EditText createInput(Context c, String hint, int inputType) {
         EditText et = new EditText(c);
         et.setHint(hint);
-        et.setHintTextColor(0xFF6E8580);
-        et.setTextColor(0xFFFFFFFF);
+        et.setHintTextColor(Ui.TEXT3);
+        et.setTextColor(Ui.TEXT);
         et.setTextSize(14);
         et.setInputType(inputType);
         et.setSingleLine(true);
         et.setPadding(App.dp(12), App.dp(10), App.dp(12), App.dp(10));
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(0xFF050908);
+        bg.setColor(Ui.BG);
         bg.setCornerRadius(App.dp(8));
-        bg.setStroke(App.dp(1), 0xFF1E332E);
+        bg.setStroke(App.dp(1), Ui.FILL_HI);
         et.setBackground(bg);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
         lp.bottomMargin = App.dp(10);
@@ -314,52 +335,89 @@ final class Gate extends FrameLayout {
         return et;
     }
 
-    private void submit(String server, String user, String pass) {
+    private void attemptLogin(String server, String user, String pass) {
         if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) {
             statusText.setText("يرجى إدخال جميع البيانات المطلوبة");
             return;
         }
-        setLoading(true);
-        statusText.setText("");
-        if (callback != null) {
-            callback.onSuccess(server, user, pass);
+        if (!server.startsWith("http://") && !server.startsWith("https://")) {
+            server = "http://" + server;
         }
-    }
+        final String cleanServer = server;
+        showProgress("جاري التحقق من الاشتراك", "يرجى الانتظار...");
+        App.prefs.edit().putString("server", cleanServer).putString("user", user).putString("pass", pass).apply();
 
-    void setLoading(boolean loading) {
-        post(() -> {
-            spinner.setVisibility(loading ? VISIBLE : GONE);
-            loginBtn.setEnabled(!loading);
-        });
-    }
-
-    void showError(String msg) {
-        post(() -> {
-            setLoading(false);
-            statusText.setText(msg);
-        });
-    }
-
-    @Override
-    protected void onAttachedToWindow() {
-        super.onAttachedToWindow();
-        pairServer.start((server, user, pass) -> {
-            if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) {
-                return "يرجى ملء جميع الحقول";
+        App.net(() -> {
+            try {
+                Xtream.refreshAccount();
+                App.main(() -> {
+                    pairServer.stop();
+                    app.onSignedIn();
+                });
+            } catch (Exception e) {
+                App.prefs.edit().remove("server").remove("user").remove("pass").apply();
+                App.main(() -> {
+                    showSignIn();
+                    statusText.setText("بيانات الدخول غير صحيحة أو السيرفر لا يستجيب");
+                });
             }
-            post(() -> {
+        });
+    }
+
+    void showSignIn() {
+        view.setVisibility(View.VISIBLE);
+        formBox.setVisibility(View.VISIBLE);
+        progressBox.setVisibility(View.GONE);
+        spinner.setVisibility(View.GONE);
+        statusText.setText("");
+        serverInput.setText(App.prefs.getString("server", ""));
+        userInput.setText(App.prefs.getString("user", ""));
+        passInput.setText(App.prefs.getString("pass", ""));
+        serverInput.requestFocus();
+
+        pairServer.start((server, user, pass) -> {
+            if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) return "يرجى ملء جميع الحقول";
+            App.main(() -> {
                 serverInput.setText(server);
                 userInput.setText(user);
                 passInput.setText(pass);
-                submit(server, user, pass);
+                attemptLogin(server, user, pass);
             });
             return null;
         });
     }
 
-    @Override
-    protected void onDetachedFromWindow() {
+    void showProgress(String title, String sub) {
+        view.setVisibility(View.VISIBLE);
+        formBox.setVisibility(View.GONE);
+        progressBox.setVisibility(View.VISIBLE);
+        spinner.setVisibility(View.VISIBLE);
+        retryBtn.setVisibility(View.GONE);
+        progTitle.setText(title);
+        progSub.setText(sub);
+    }
+
+    void setProgress(String sub) {
+        progSub.setText(sub);
+    }
+
+    void showFailure(String title, String error) {
+        view.setVisibility(View.VISIBLE);
+        formBox.setVisibility(View.GONE);
+        progressBox.setVisibility(View.VISIBLE);
+        spinner.setVisibility(View.GONE);
+        retryBtn.setVisibility(View.VISIBLE);
+        progTitle.setText(title);
+        progSub.setText(error);
+        retryBtn.requestFocus();
+    }
+
+    void hide() {
         pairServer.stop();
-        super.onDetachedFromWindow();
+        view.setVisibility(View.GONE);
+    }
+
+    boolean visible() {
+        return view.getVisibility() == View.VISIBLE;
     }
 }
