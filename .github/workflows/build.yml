@@ -24,6 +24,14 @@ jobs:
           $c = $c -replace 'Ui\.FOCUS', 'Ui.GOLD_BRIGHT'
           Set-Content -Path "android/src/tv/iptv/player/Cells.java" -Value $c -Encoding UTF8
 
+          Get-ChildItem "android/src/tv/iptv/player/*.java" | ForEach-Object {
+            $txt = Get-Content $_.FullName -Raw
+            if ($txt -match 'setLetterSpacing') {
+              $txt = $txt -replace '([a-zA-Z0-9_]+\.setLetterSpacing\([^;]+\);)', 'if (android.os.Build.VERSION.SDK_INT >= 21) { $1 }'
+              Set-Content -Path $_.FullName -Value $txt -Encoding UTF8
+            }
+          }
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
