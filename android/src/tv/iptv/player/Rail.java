@@ -25,28 +25,28 @@ final class Rail {
         box.setOrientation(LinearLayout.VERTICAL);
         box.setClipChildren(false);
         box.setVisibility(View.GONE);
-        TextView header = Ui.text(a, 18f, Ui.GOLD_BRIGHT, Ui.BOLD);
+        TextView header = Ui.text(a, 19.5f, Ui.GOLD_BRIGHT, Ui.BOLD);
         header.setText(title);
-        header.setPadding(App.dp(Ui.EDGE), App.dp(14), 0, 0);
+        header.setPadding(App.dp(Ui.EDGE), App.dp(16), 0, App.dp(2));
         box.addView(header, new LinearLayout.LayoutParams(-1, -2));
 
         list = new RList(a);
         list.horizontal = true;
-        list.gap = App.dp(type == CATS ? 12 : 18);
+        list.gap = App.dp(type == CATS ? 14 : 22);
         list.padStart = App.dp(Ui.EDGE);
         list.padEnd = App.dp(Ui.EDGE);
-        list.padCross = App.dp(14);
-        list.bleed = App.dp(14);
+        list.padCross = App.dp(16);
+        list.bleed = App.dp(16);
         list.trail = App.dp(Ui.EDGE + 40);
         if (type == CATS) {
-            list.cellW = App.dp(195);
-            list.cellH = App.dp(52);
+            list.cellW = App.dp(230);
+            list.cellH = App.dp(60);
         } else if (type == CHANNELS) {
-            list.cellW = App.dp(195);
-            list.cellH = App.dp(112 + TileCell.LABEL);
+            list.cellW = App.dp(235);
+            list.cellH = App.dp(135 + TileCell.LABEL);
         } else {
-            list.cellW = App.dp(162);
-            list.cellH = App.dp(242 + (type == RESUME ? PosterCell.LABEL2 : PosterCell.LABEL));
+            list.cellW = App.dp(200);
+            list.cellH = App.dp(295 + (type == RESUME ? PosterCell.LABEL2 : PosterCell.LABEL));
         }
         list.setAdapter(new RList.Adapter() {
             @Override public int count() { return data.size(); }
@@ -66,7 +66,7 @@ final class Rail {
                     ((TileCell) v).set(it.name, it.icon);
                 } else if (type == RESUME) {
                     Prog p = (Prog) o;
-                    String sub = p.kind == App.EPISODE ? p.sub : App.duration(Math.max(60000, p.dur - p.pos)) + " left";
+                    String sub = p.kind == App.EPISODE ? p.sub : App.duration(Math.max(60000, p.dur - p.pos)) + " متبقي";
                     ((PosterCell) v).set(p.title, sub, p.icon, p.fraction());
                 } else {
                     Item it = (Item) o;
@@ -127,4 +127,4 @@ final class Rail {
             a.push(new DetailScreen(a, it));
         }
     }
-    }
+}
