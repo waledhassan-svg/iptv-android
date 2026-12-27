@@ -49,6 +49,7 @@ final class Spinner extends View {
         if (getVisibility() == VISIBLE && isShown()) invalidate();
     }
 }
+
 final class PairServer {
     interface Handler { String onCredentials(String server, String user, String pass); }
     static final int PORT = 8765;
@@ -144,6 +145,7 @@ final class PairServer {
         out.write(bytes);
         out.flush();
     }
+
     private static final String PAGE =
             "<!doctype html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>" +
             "<meta name='viewport' content='width=device-width,initial-scale=1'>" +
@@ -160,8 +162,6 @@ final class PairServer {
             "button{width:100%;background:linear-gradient(90deg,#00a862,#00c875);color:#fff;border:none;border-radius:12px;padding:14px;font-size:16px;font-weight:700;cursor:pointer;margin-top:4px;box-shadow:0 6px 20px rgba(0,200,117,0.3)}" +
             "button:disabled{opacity:0.6;cursor:not-allowed}" +
             "#msg{margin-top:14px;text-align:center;font-size:14px;min-height:20px}" +
-            ".footer{margin-top:22px;padding-top:14px;border-top:1px solid rgba(255,255,255,0.08);text-align:center;font-size:13px;color:#9ab0ab}" +
-            ".footer b{color:#d4af37;direction:ltr;display:inline-block}" +
             "</style></head><body>" +
             "<div class='card'>" +
             "<div class='logo'>waled <span>tv</span><span class='badge'>VIP</span></div>" +
@@ -176,7 +176,6 @@ final class PairServer {
             "<button id='btn' type='submit'>تفعيل الاشتراك الآن</button>" +
             "</form>" +
             "<div id='msg'></div>" +
-            "<div class='footer'>للاستفسار وطلب الاشتراك تواصل معنا:<br><b>01002279723</b></div>" +
             "</div>" +
             "<script>" +
             "const f=document.getElementById('f'),m=document.getElementById('msg'),b=document.getElementById('btn');" +
@@ -205,7 +204,7 @@ final class Gate {
 
         android.widget.ImageView loginBgImg = new android.widget.ImageView(activity);
         loginBgImg.setImageResource(R.drawable.login_bg);
-        loginBgImg.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+        loginBgImg.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
         view.addView(loginBgImg, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout card = new LinearLayout(activity);
@@ -217,13 +216,11 @@ final class Gate {
         cardBg.setStroke(App.dp(1), Ui.GOLD_DIM);
         card.setBackground(cardBg);
 
-        // عنوان المنصة
         TextView title = Ui.text(activity, 24f, Ui.GOLD_BRIGHT, Ui.BOLD);
         title.setText("waled tv VIP");
         title.setGravity(Gravity.CENTER);
         card.addView(title);
 
-        // --- حاوية نموذج تسجيل الدخول ---
         formBox = new LinearLayout(activity);
         formBox.setOrientation(LinearLayout.VERTICAL);
 
@@ -264,7 +261,6 @@ final class Gate {
 
         card.addView(formBox);
 
-        // --- حاوية التحميل والمزامنة ---
         progressBox = new LinearLayout(activity);
         progressBox.setOrientation(LinearLayout.VERTICAL);
         progressBox.setGravity(Gravity.CENTER);
@@ -301,13 +297,6 @@ final class Gate {
 
         card.addView(progressBox);
 
-        // تذييل رقم الدعم والاشتراك
-        TextView support = Ui.text(activity, 13f, Ui.GOLD, Ui.MED);
-        support.setText("للاستفسار والاشتراك: 01002279723");
-        support.setGravity(Gravity.CENTER);
-        support.setPadding(0, App.dp(18), 0, 0);
-        card.addView(support);
-
         FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(440), -2, Gravity.CENTER);
         view.addView(card, cardLp);
 
@@ -340,32 +329,23 @@ final class Gate {
         return et;
     }
 
-    private void attemptLogin(String server, String user, String pass) {
+    private void attemptLogin(final String server, final String user, final String pass) {
         if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) {
             statusText.setText("يرجى إدخال جميع البيانات المطلوبة");
             return;
         }
-        if (!server.startsWith("http://") && !server.startsWith("https://")) {
-            server = "http://" + server;
-        }
-        final String cleanServer = server;
         showProgress("جاري التحقق من الاشتراك", "يرجى الانتظار...");
-        App.prefs.edit().putString("server", cleanServer).putString("user", user).putString("pass", pass).apply();
-
         App.net(() -> {
-            try {
-                Xtream.refreshAccount();
-                App.main(() -> {
+            final String err = Xtream.signIn(server, user, pass);
+            App.main(() -> {
+                if (err == null) {
                     pairServer.stop();
                     app.onSignedIn();
-                });
-            } catch (Exception e) {
-                App.prefs.edit().remove("server").remove("user").remove("pass").apply();
-                App.main(() -> {
+                } else {
                     showSignIn();
-                    statusText.setText("بيانات الدخول غير صحيحة أو السيرفر لا يستجيب");
-                });
-            }
+                    statusText.setText(err);
+                }
+            });
         });
     }
 
