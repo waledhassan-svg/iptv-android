@@ -67,7 +67,7 @@ public class MainActivity extends Activity {
             tabs.listener = new TabBar.Listener() {
                 @Override public void onTab(int index) {
                     App.ui.removeCallbacks(tabSwitch);
-                    App.ui.postDelayed(tabSwitch, 130);
+                    App.ui.postDelayed(tabSwitch, 20);
                 }
 
                 @Override public void onEnter() {
@@ -357,7 +357,7 @@ public class MainActivity extends Activity {
         if (animate) {
             v.setAlpha(0f);
             v.setTranslationY(App.dp(10));
-            v.animate().alpha(1f).translationY(0).setDuration(Ui.ms(240)).setInterpolator(Ui.EASE).start();
+            v.animate().alpha(1f).translationY(0).setDuration(Ui.ms(60)).setInterpolator(Ui.EASE).start();
         } else {
             v.setAlpha(1f);
             v.setTranslationY(0);
