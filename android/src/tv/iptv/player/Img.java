@@ -15,12 +15,9 @@ import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.concurrent.ConcurrentHashMap;
 
-/** Small image pipeline: memory cache, disk cache, newest-request-first downloads. */
 final class Img {
     interface Target {
-        /** The URL this target currently wants; lets queued jobs drop out when a cell was recycled. */
         String wantedImage();
-
         void onImage(String url, Bitmap bitmap);
     }
 
@@ -43,9 +40,8 @@ final class Img {
     private static LruCache<String, Bitmap> memory;
     private static File dir;
     private static final ArrayDeque<Job> queue = new ArrayDeque<>();
-    /** url -> elapsedRealtime until which it is not retried; transient failures expire quickly. */
     private static final ConcurrentHashMap<String, Long> failed = new ConcurrentHashMap<>();
-    private static final long RETRY_SOON = 30000L, RETRY_LATE = 10 * 60000L;
+    private static final long RETRY_SOON = 5000L, RETRY_LATE = 60000L;
 
     private Img() {}
 
@@ -57,16 +53,15 @@ final class Img {
         };
         dir = new File(c.getCacheDir(), "img");
         dir.mkdirs();
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 6; i++) {
             Thread t = new Thread(Img::work, "img-" + i);
             t.setDaemon(true);
-            t.setPriority(Thread.MIN_PRIORITY);
+            t.setPriority(Thread.NORM_PRIORITY - 1);
             t.start();
         }
         App.bg(Img::trimDisk);
     }
 
-    /** TMDB serves any size; asking for one close to what is drawn saves bandwidth and decode time. */
     static String sized(String url, int width) {
         if (url == null) return null;
         int i = url.indexOf("/t/p/");
@@ -88,12 +83,10 @@ final class Img {
         return false;
     }
 
-    /** Synchronous memory hit, or null. */
     static Bitmap cached(String url, int w) {
         return url == null ? null : memory.get(key(url, w));
     }
 
-    /** Delivers on the main thread, immediately when cached. */
     static void load(String url, int w, int h, boolean opaque, Target t) {
         if (bad(url)) return;
         String key = key(url, w);
@@ -104,11 +97,10 @@ final class Img {
         }
         synchronized (queue) {
             queue.addFirst(new Job(url, key, w, h, opaque, t));
-            while (queue.size() > 80) queue.removeLast();
+            while (queue.size() > 150) queue.removeLast();
             queue.notify();
         }
     }
-
     private static void work() {
         android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_BACKGROUND);
         while (true) {
@@ -127,7 +119,6 @@ final class Img {
             if (t == null || !job.url.equals(t.wantedImage())) continue;
             Bitmap b = memory.get(job.key);
             if (b == null) {
-                // Undecodable, oversized or HTTP 4xx stays out for a while; timeouts, no network and OOM retry soon.
                 long hold = RETRY_LATE;
                 try {
                     b = fetch(job);
@@ -167,7 +158,7 @@ final class Img {
         File f = file(job.url);
         if (!f.exists() || f.length() == 0) {
             File tmp = new File(dir, f.getName() + "." + Thread.currentThread().getId() + ".tmp");
-            HttpURLConnection c = Xtream.open(job.url, 15000);
+            HttpURLConnection c = Xtream.open(job.url, 20000);
             try (InputStream in = Xtream.body(c); FileOutputStream out = new FileOutputStream(tmp)) {
                 byte[] buf = new byte[16384];
                 int n;
@@ -198,13 +189,12 @@ final class Img {
         while (o.outWidth / (sample * 2) >= job.w && o.outHeight / (sample * 2) >= job.h) sample *= 2;
         o = new BitmapFactory.Options();
         o.inSampleSize = sample;
-        o.inPreferredConfig = job.opaque ? Bitmap.Config.RGB_565 : Bitmap.Config.ARGB_8888;
+        o.inPreferredConfig = Bitmap.Config.RGB_565;
         Bitmap b = BitmapFactory.decodeFile(f.getPath(), o);
         if (b == null) {
             f.delete();
             return null;
         }
-        // Still much larger than drawn: shrink once so the cache holds more and drawing stays cheap.
         float scale = Math.max(job.w / (float) b.getWidth(), job.h / (float) b.getHeight());
         if (scale < 0.9f) {
             Bitmap s = Bitmap.createScaledBitmap(b, Math.max(1, Math.round(b.getWidth() * scale)),
