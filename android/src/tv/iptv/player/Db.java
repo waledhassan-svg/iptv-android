@@ -68,17 +68,17 @@ final class Db extends SQLiteOpenHelper {
 
     @Override
     public void onCreate(SQLiteDatabase d) {
-        d.execSQL("CREATE TABLE cat(kind INTEGER, id TEXT, name TEXT, pos INTEGER, PRIMARY KEY(kind,id)) WITHOUT ROWID");
-        d.execSQL("CREATE TABLE catflag(kind INTEGER, id TEXT, hidden INTEGER DEFAULT 0, pinned INTEGER DEFAULT 0, goff INTEGER DEFAULT 0, PRIMARY KEY(kind,id)) WITHOUT ROWID");
+        d.execSQL("CREATE TABLE cat(kind INTEGER, id TEXT, name TEXT, pos INTEGER, PRIMARY KEY(kind,id)) ");
+        d.execSQL("CREATE TABLE catflag(kind INTEGER, id TEXT, hidden INTEGER DEFAULT 0, pinned INTEGER DEFAULT 0, goff INTEGER DEFAULT 0, PRIMARY KEY(kind,id)) ");
         d.execSQL("CREATE TABLE item(kind INTEGER, id INTEGER, name TEXT, norm TEXT, icon TEXT, cat TEXT, num INTEGER, "
-                + "added INTEGER, rating REAL, ext TEXT, epg TEXT, arch INTEGER, PRIMARY KEY(kind,id)) WITHOUT ROWID");
+                + "added INTEGER, rating REAL, ext TEXT, epg TEXT, arch INTEGER, PRIMARY KEY(kind,id)) ");
         d.execSQL("CREATE INDEX item_cat ON item(kind,cat)");
         d.execSQL("CREATE INDEX item_added ON item(kind,added)");
         d.execSQL("CREATE INDEX item_num ON item(kind,num,name)");
-        d.execSQL("CREATE TABLE fav(kind INTEGER, id INTEGER, ts INTEGER, PRIMARY KEY(kind,id)) WITHOUT ROWID");
+        d.execSQL("CREATE TABLE fav(kind INTEGER, id INTEGER, ts INTEGER, PRIMARY KEY(kind,id))");
         d.execSQL("CREATE TABLE recent(id INTEGER PRIMARY KEY, ts INTEGER)");
         d.execSQL("CREATE TABLE prog(kind INTEGER, id INTEGER, pos INTEGER, dur INTEGER, ts INTEGER, done INTEGER, sid INTEGER, "
-                + "title TEXT, sub TEXT, icon TEXT, ext TEXT, PRIMARY KEY(kind,id)) WITHOUT ROWID");
+                + "title TEXT, sub TEXT, icon TEXT, ext TEXT, PRIMARY KEY(kind,id)) ");
     }
 
     @Override
