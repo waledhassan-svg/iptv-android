@@ -18,14 +18,29 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
+import java.net.InetAddress;
+import java.net.Socket;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.security.cert.X509Certificate;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
+
+import javax.net.ssl.HostnameVerifier;
+import javax.net.ssl.HttpsURLConnection;
+import javax.net.ssl.SSLContext;
+import javax.net.ssl.SSLSession;
+import javax.net.ssl.SSLSocket;
+import javax.net.ssl.SSLSocketFactory;
+import javax.net.ssl.TrustManager;
+import javax.net.ssl.X509TrustManager;
 
 final class Episode {
     long id, durMs;
@@ -35,7 +50,6 @@ final class Episode {
     String label() { return "S" + season + " E" + num; }
 }
 
-/** Extra metadata fetched when a movie or series is opened. */
 final class Details {
     String plot = "", cast = "", director = "", genre = "", year = "", backdrop, poster, ext;
     float rating;
@@ -49,18 +63,15 @@ final class Details {
         return out;
     }
 }
-
-/** Xtream Codes client. */
 final class Xtream {
     static final String TAG = "IPTV";
     static final String UA = "IPTVSmartersPro";
 
     interface Progress { void on(String stage, int count); }
 
-    /** Bumped on the main thread at sign-out; a sync started under an older value stops and commits nothing more. */
     static volatile int epoch;
-    /** Makes each download's spool file unique: two activities in one process can sync under the same epoch. */
     private static final java.util.concurrent.atomic.AtomicInteger spool = new java.util.concurrent.atomic.AtomicInteger();
+    private static SSLSocketFactory tls12Factory;
 
     private static void live(int g) throws IOException {
         if (g != epoch) throw new IOException("sync cancelled");
@@ -68,8 +79,41 @@ final class Xtream {
 
     private Xtream() {}
 
-    static String server() { return App.prefs.getString("server", ""); }
+    private static SSLSocketFactory getTls12Factory() {
+        if (tls12Factory != null) return tls12Factory;
+        try {
+            TrustManager[] trustAll = new TrustManager[]{
+                new X509TrustManager() {
+                    public X509Certificate[] getAcceptedIssuers() { return new X509Certificate[0]; }
+                    public void checkClientTrusted(X509Certificate[] certs, String authType) {}
+                    public void checkServerTrusted(X509Certificate[] certs, String authType) {}
+                }
+            };
+            SSLContext sc = SSLContext.getInstance("TLSv1.2");
+            sc.init(null, trustAll, new SecureRandom());
+            final SSLSocketFactory delegate = sc.getSocketFactory();
+            tls12Factory = new SSLSocketFactory() {
+                @Override public String[] getDefaultCipherSuites() { return delegate.getDefaultCipherSuites(); }
+                @Override public String[] getSupportedCipherSuites() { return delegate.getSupportedCipherSuites(); }
+                private Socket patch(Socket s) {
+                    if (s instanceof SSLSocket) {
+                        ((SSLSocket) s).setEnabledProtocols(new String[]{"TLSv1.1", "TLSv1.2"});
+                    }
+                    return s;
+                }
+                @Override public Socket createSocket(Socket s, String host, int port, boolean autoClose) throws IOException { return patch(delegate.createSocket(s, host, port, autoClose)); }
+                @Override public Socket createSocket(String host, int port) throws IOException { return patch(delegate.createSocket(host, port)); }
+                @Override public Socket createSocket(String host, int port, InetAddress localHost, int localPort) throws IOException { return patch(delegate.createSocket(host, port, localHost, localPort)); }
+                @Override public Socket createSocket(InetAddress host, int port) throws IOException { return patch(delegate.createSocket(host, port)); }
+                @Override public Socket createSocket(InetAddress address, int port, InetAddress localAddress, int localPort) throws IOException { return patch(delegate.createSocket(address, port, localAddress, localPort)); }
+            };
+        } catch (Exception e) {
+            Log.w(TAG, "TLS1.2 init failed", e);
+        }
+        return tls12Factory;
+    }
 
+    static String server() { return App.prefs.getString("server", ""); }
     private static String enc(String s) { return Uri.encode(s); }
 
     static String normServer(String raw) {
@@ -99,18 +143,22 @@ final class Xtream {
     }
 
     static String liveUrl(long id, String fmt) { return path("live", id, fmt); }
-
     static String vodUrl(long id, String ext) { return path("movie", id, ext == null || ext.isEmpty() ? "mp4" : ext); }
-
     static String episodeUrl(long id, String ext) { return path("series", id, ext == null || ext.isEmpty() ? "mp4" : ext); }
-
-    // ------------------------------------------------------------------ http
 
     static HttpURLConnection open(String url, int readTimeout) throws IOException {
         for (int i = 0; i < 6; i++) {
             HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            if (c instanceof HttpsURLConnection) {
+                HttpsURLConnection hc = (HttpsURLConnection) c;
+                SSLSocketFactory sf = getTls12Factory();
+                if (sf != null) hc.setSSLSocketFactory(sf);
+                hc.setHostnameVerifier(new HostnameVerifier() {
+                    @Override public boolean verify(String hostname, SSLSession session) { return true; }
+                });
+            }
             c.setInstanceFollowRedirects(false);
-            c.setConnectTimeout(12000);
+            c.setConnectTimeout(15000);
             c.setReadTimeout(readTimeout);
             c.setRequestProperty("User-Agent", UA);
             c.setRequestProperty("Accept", "*/*");
@@ -149,10 +197,6 @@ final class Xtream {
             c.disconnect();
         }
     }
-
-    // --------------------------------------------------------------- account
-
-    /** Verifies and stores the credentials. Returns null on success or a message to show. */
     static String signIn(String rawServer, String user, String pass) {
         String server = normServer(rawServer);
         user = user == null ? "" : user.trim();
@@ -201,8 +245,6 @@ final class Xtream {
         }
     }
 
-    // ------------------------------------------------------------------ sync
-
     static void sync(int g, Progress p) throws Exception {
         live(g);
         p.on("Channels", 0);
@@ -227,7 +269,6 @@ final class Xtream {
         }
         live(g);
         Log.i(TAG, "sync done: " + live + " channels, " + vod + " movies, " + series + " series");
-        // An error page, an auth error object or an empty list parses to nothing; that is a failed sync, not an empty library.
         if (live + vod + series == 0) throw new IOException("sync returned no items");
         App.prefs.edit().putLong("synced", System.currentTimeMillis()).apply();
     }
@@ -249,9 +290,6 @@ final class Xtream {
     }
 
     private static int loadItems(int kind, String action, Progress p, String label, int g) throws IOException {
-        // Download to disk first: the write transaction must not stay open across a slow network read,
-        // or every other writer (progress, favourites, recents) waits for the whole download.
-        // The sync's epoch is in the name so a cancelled sync that is still winding down cannot touch a newer one's file.
         File tmp = new File(App.ctx.getCacheDir(), "sync-" + kind + "-" + g + "-" + spool.incrementAndGet() + ".json.gz");
         HttpURLConnection c = open(api(action), 120000);
         boolean got = false;
@@ -299,8 +337,7 @@ final class Xtream {
         p.on(label, bulk.count);
         return bulk.count;
     }
-
-    private static void readItem(JsonReader r, Db.Bulk bulk, Progress p, String label) throws IOException {
+private static void readItem(JsonReader r, Db.Bulk bulk, Progress p, String label) throws IOException {
         if (r.peek() != JsonToken.BEGIN_OBJECT) {
             r.skipValue();
             return;
@@ -407,8 +444,6 @@ final class Xtream {
         }
     }
 
-    // --------------------------------------------------------------- details
-
     private static String pick(JSONObject o, String... keys) {
         if (o == null) return "";
         for (String k : keys) {
@@ -465,7 +500,11 @@ final class Xtream {
             JSONArray a = (JSONArray) eps;
             for (int i = 0; i < a.length(); i++) addEpisodes(d, a.optJSONArray(i), i + 1);
         }
-        d.episodes.sort((a, b) -> a.season != b.season ? a.season - b.season : a.num - b.num);
+        Collections.sort(d.episodes, new Comparator<Episode>() {
+            @Override public int compare(Episode a, Episode b) {
+                return a.season != b.season ? a.season - b.season : a.num - b.num;
+            }
+        });
         for (Episode e : d.episodes) seasons.add(e.season);
         d.seasons.addAll(seasons);
         return d;
@@ -501,7 +540,6 @@ final class Xtream {
             e.image = pick(info, "movie_image", "cover_big");
             e.durMs = seconds(info) * 1000;
             String title = pick(o, "title");
-            // Providers usually send "Show - S01E02 - Real Title"; keep only the real title.
             int cut = title.lastIndexOf(" - ");
             if (cut >= 0 && cut + 3 < title.length()) title = title.substring(cut + 3);
             if (title.isEmpty() || title.matches("(?i)^(s\\d+\\s*e\\d+|episode \\d+|\\d+)$")) title = "Episode " + e.num;
