@@ -220,7 +220,17 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
         fl.topMargin = App.dp(Ui.EDGE_V + 26);
         zap.addView(zapList, fl);
         view.addView(zap, new FrameLayout.LayoutParams(-1, -1));
-
+centerPlayBtn = Ui.text(a, 30f, Ui.GOLD_BRIGHT, Ui.BOLD);
+centerPlayBtn.setText("||");
+centerPlayBtn.setGravity(Gravity.CENTER);
+GradientDrawable cpBg = new GradientDrawable();
+cpBg.setColor(0xAA000000);
+cpBg.setShape(GradientDrawable.OVAL);
+cpBg.setStroke(App.dp(2), Ui.GOLD);
+centerPlayBtn.setBackground(cpBg);
+centerPlayBtn.setVisibility(View.GONE);
+centerPlayBtn.setOnClickListener(v -> toggle());
+view.addView(centerPlayBtn, new FrameLayout.LayoutParams(App.dp(76), App.dp(76), Gravity.CENTER));
         spinner = new Spinner(a);
         spinner.setVisibility(View.GONE);
         view.addView(spinner, new FrameLayout.LayoutParams(App.dp(40), App.dp(40), Gravity.CENTER));
