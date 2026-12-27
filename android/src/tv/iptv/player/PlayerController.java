@@ -821,6 +821,8 @@ private void onEnded() {
         if (on) {
             scrub.set(seekTarget >= 0 ? seekTarget : pos, dur, paused);
             bar.setVisibility(View.VISIBLE);
+            centerPlayBtn.setText(paused ? "▶" : "||");
+centerPlayBtn.setVisibility(View.VISIBLE);
             bar.animate().alpha(1f).translationY(0).setDuration(Ui.ms(220)).setInterpolator(Ui.EASE).withEndAction(null).start();
             scrub.requestFocus();
             stay(hideBar, 5000);
@@ -828,6 +830,7 @@ private void onEnded() {
             if (mode != NONE && !a.sheet.visible()) view.requestFocus();
             bar.animate().alpha(0f).translationY(App.dp(16)).setDuration(Ui.ms(260)).withEndAction(() -> {
                 if (!barShown) bar.setVisibility(View.GONE);
+                if (!barShown) centerPlayBtn.setVisibility(View.GONE);
             }).start();
         }
     }
