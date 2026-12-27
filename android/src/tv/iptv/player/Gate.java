@@ -215,7 +215,7 @@ final class Gate {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(App.dp(24), App.dp(20), App.dp(24), App.dp(20));
         GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(0xEE091412);
+        cardBg.setColor(0x88091412);
         cardBg.setCornerRadius(App.dp(16));
         cardBg.setStroke(App.dp(1.5f), Ui.GOLD_DIM);
         card.setBackground(cardBg);
