@@ -5,6 +5,7 @@ import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.drawable.GradientDrawable;
 import android.os.SystemClock;
+import android.provider.Settings;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
@@ -49,7 +50,6 @@ final class Spinner extends View {
         if (getVisibility() == VISIBLE && isShown()) invalidate();
     }
 }
-
 final class PairServer {
     interface Handler { String onCredentials(String server, String user, String pass); }
     static final int PORT = 8765;
@@ -188,13 +188,17 @@ final class PairServer {
             "</script></body></html>";
 }
 final class Gate {
+    private static final String REMOTE_DB_URL = "https://YOUR_https://firebaseio.com";
+
     final FrameLayout view;
     private final MainActivity app;
     private final PairServer pairServer = new PairServer();
     private final LinearLayout formBox, progressBox;
     private final EditText serverInput, userInput, passInput;
-    private final TextView statusText, loginBtn, progTitle, progSub, retryBtn;
+    private final TextView statusText, loginBtn, progTitle, progSub, retryBtn, pairHint, deviceCodeText;
+    private final QrView qrView;
     private final Spinner spinner;
+    private volatile boolean pollingRemote;
 
     Gate(MainActivity activity) {
         this.app = activity;
@@ -209,56 +213,85 @@ final class Gate {
 
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(App.dp(28), App.dp(26), App.dp(28), App.dp(26));
+        card.setPadding(App.dp(24), App.dp(20), App.dp(24), App.dp(20));
         GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(Ui.FILL);
+        cardBg.setColor(0xEE091412);
         cardBg.setCornerRadius(App.dp(16));
-        cardBg.setStroke(App.dp(1), Ui.GOLD_DIM);
+        cardBg.setStroke(App.dp(1.5f), Ui.GOLD_DIM);
         card.setBackground(cardBg);
 
-        TextView title = Ui.text(activity, 24f, Ui.GOLD_BRIGHT, Ui.BOLD);
+        TextView title = Ui.text(activity, 22f, Ui.GOLD_BRIGHT, Ui.BOLD);
         title.setText("waled tv VIP");
         title.setGravity(Gravity.CENTER);
+        title.setPadding(0, 0, 0, App.dp(12));
         card.addView(title);
 
         formBox = new LinearLayout(activity);
-        formBox.setOrientation(LinearLayout.VERTICAL);
+        formBox.setOrientation(LinearLayout.HORIZONTAL);
+        formBox.setGravity(Gravity.CENTER_VERTICAL);
 
-        String addr = PairServer.address();
-        if (addr != null) {
-            TextView pairHint = Ui.text(activity, 13f, 0xFF00C875, Ui.MED);
-            pairHint.setText("للتفعيل السريع من هاتفك افتح المتصفح واكتب:\nhttp://" + addr);
-            pairHint.setGravity(Gravity.CENTER);
-            pairHint.setPadding(0, App.dp(8), 0, App.dp(14));
-            formBox.addView(pairHint);
-        }
+        LinearLayout qrCol = new LinearLayout(activity);
+        qrCol.setOrientation(LinearLayout.VERTICAL);
+        qrCol.setGravity(Gravity.CENTER);
+        qrCol.setPadding(App.dp(12), App.dp(12), App.dp(12), App.dp(12));
+        GradientDrawable qrBoxBg = new GradientDrawable();
+        qrBoxBg.setColor(0x66050A09);
+        qrBoxBg.setCornerRadius(App.dp(12));
+        qrBoxBg.setStroke(App.dp(1), 0x33D4AF37);
+        qrCol.setBackground(qrBoxBg);
+
+        qrView = new QrView(activity);
+        qrCol.addView(qrView, new LinearLayout.LayoutParams(App.dp(135), App.dp(135)));
+
+        pairHint = Ui.text(activity, 11.5f, 0xFF00C875, Ui.MED);
+        pairHint.setGravity(Gravity.CENTER);
+        pairHint.setPadding(0, App.dp(8), 0, App.dp(6));
+        qrCol.addView(pairHint);
+
+        deviceCodeText = Ui.text(activity, 13f, Ui.GOLD_BRIGHT, Ui.BOLD);
+        deviceCodeText.setText("كود الجهاز: " + getDeviceCode());
+        deviceCodeText.setGravity(Gravity.CENTER);
+        deviceCodeText.setPadding(App.dp(10), App.dp(4), App.dp(10), App.dp(4));
+        GradientDrawable codeBg = new GradientDrawable();
+        codeBg.setColor(0xAA000000);
+        codeBg.setCornerRadius(App.dp(6));
+        deviceCodeText.setBackground(codeBg);
+        qrCol.addView(deviceCodeText);
+
+        LinearLayout.LayoutParams qrColLp = new LinearLayout.LayoutParams(App.dp(220), -2);
+        qrColLp.rightMargin = App.dp(20);
+        formBox.addView(qrCol, qrColLp);
+
+        LinearLayout inputCol = new LinearLayout(activity);
+        inputCol.setOrientation(LinearLayout.VERTICAL);
 
         serverInput = createInput(activity, "رابط السيرفر (http://...)", EditorInfo.TYPE_TEXT_VARIATION_URI);
         userInput = createInput(activity, "اسم المستخدم (Username)", EditorInfo.TYPE_CLASS_TEXT);
         passInput = createInput(activity, "كلمة المرور (Password)", EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_VARIATION_PASSWORD);
 
-        formBox.addView(serverInput);
-        formBox.addView(userInput);
-        formBox.addView(passInput);
+        inputCol.addView(serverInput);
+        inputCol.addView(userInput);
+        inputCol.addView(passInput);
 
-        loginBtn = Ui.text(activity, 16f, 0xFFFFFFFF, Ui.BOLD);
+        loginBtn = Ui.text(activity, 15f, 0xFFFFFFFF, Ui.BOLD);
         loginBtn.setText("تسجيل الدخول");
         loginBtn.setGravity(Gravity.CENTER);
-        loginBtn.setPadding(0, App.dp(12), 0, App.dp(12));
+        loginBtn.setPadding(0, App.dp(11), 0, App.dp(11));
         loginBtn.setFocusable(true);
         GradientDrawable btnBg = new GradientDrawable();
         btnBg.setColor(0xFF00A862);
         btnBg.setCornerRadius(App.dp(10));
         loginBtn.setBackground(btnBg);
         LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, -2);
-        btnLp.topMargin = App.dp(10);
-        formBox.addView(loginBtn, btnLp);
+        btnLp.topMargin = App.dp(6);
+        inputCol.addView(loginBtn, btnLp);
 
-        statusText = Ui.text(activity, 13f, 0xFFFF6B6B, Ui.REG);
+        statusText = Ui.text(activity, 12.5f, 0xFFFF6B6B, Ui.REG);
         statusText.setGravity(Gravity.CENTER);
-        statusText.setPadding(0, App.dp(10), 0, 0);
-        formBox.addView(statusText);
+        statusText.setPadding(0, App.dp(8), 0, 0);
+        inputCol.addView(statusText);
 
+        formBox.addView(inputCol, new LinearLayout.LayoutParams(0, -2, 1f));
         card.addView(formBox);
 
         progressBox = new LinearLayout(activity);
@@ -297,7 +330,7 @@ final class Gate {
 
         card.addView(progressBox);
 
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(440), -2, Gravity.CENTER);
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(660), -2, Gravity.CENTER);
         view.addView(card, cardLp);
 
         loginBtn.setOnClickListener(v -> attemptLogin(
@@ -307,6 +340,11 @@ final class Gate {
         ));
 
         retryBtn.setOnClickListener(v -> showSignIn());
+    }
+    private String getDeviceCode() {
+        String id = Settings.Secure.getString(app.getContentResolver(), Settings.Secure.ANDROID_ID);
+        if (id == null || id.length() < 6) id = "WTV123456";
+        return "WTV-" + id.substring(0, 6).toUpperCase();
     }
 
     private EditText createInput(Context c, String hint, int inputType) {
@@ -334,6 +372,7 @@ final class Gate {
             statusText.setText("يرجى إدخال جميع البيانات المطلوبة");
             return;
         }
+        pollingRemote = false;
         showProgress("جاري التحقق من الاشتراك", "يرجى الانتظار...");
         App.net(() -> {
             final String err = Xtream.signIn(server, user, pass);
@@ -349,6 +388,38 @@ final class Gate {
         });
     }
 
+    private void startRemotePolling() {
+        if (REMOTE_DB_URL.contains("YOUR_")) return;
+        pollingRemote = true;
+        final String code = getDeviceCode();
+        Thread t = new Thread(() -> {
+            while (pollingRemote && visible()) {
+                try {
+                    String json = Xtream.text(REMOTE_DB_URL + "/devices/" + code + ".json", 8000);
+                    if (json != null && !json.equals("null") && json.startsWith("{")) {
+                        JSONObject o = new JSONObject(json);
+                        String s = o.optString("server", "").trim();
+                        String u = o.optString("user", "").trim();
+                        String p = o.optString("pass", "").trim();
+                        if (!s.isEmpty() && !u.isEmpty() && !p.isEmpty()) {
+                            pollingRemote = false;
+                            App.main(() -> {
+                                serverInput.setText(s);
+                                userInput.setText(u);
+                                passInput.setText(p);
+                                attemptLogin(s, u, p);
+                            });
+                            return;
+                        }
+                    }
+                } catch (Exception ignored) {}
+                try { Thread.sleep(5000); } catch (InterruptedException e) { return; }
+            }
+        }, "remote-activate");
+        t.setDaemon(true);
+        t.start();
+    }
+
     void showSignIn() {
         view.setVisibility(View.VISIBLE);
         formBox.setVisibility(View.VISIBLE);
@@ -360,6 +431,17 @@ final class Gate {
         passInput.setText(App.prefs.getString("pass", ""));
         serverInput.requestFocus();
 
+        String addr = PairServer.address();
+        if (addr != null) {
+            String url = "http://" + addr;
+            qrView.setVisibility(View.VISIBLE);
+            qrView.setText(url);
+            pairHint.setText("امسح الباركود بكاميرا الهاتف\nأو افتح: " + url);
+        } else {
+            qrView.setVisibility(View.GONE);
+            pairHint.setText("أرسل كود الجهاز للدعم للتفعيل عن بُعد");
+        }
+
         pairServer.start((server, user, pass) -> {
             if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) return "يرجى ملء جميع الحقول";
             App.main(() -> {
@@ -370,6 +452,8 @@ final class Gate {
             });
             return null;
         });
+
+        startRemotePolling();
     }
 
     void showProgress(String title, String sub) {
@@ -398,6 +482,7 @@ final class Gate {
     }
 
     void hide() {
+        pollingRemote = false;
         pairServer.stop();
         view.setVisibility(View.GONE);
     }
