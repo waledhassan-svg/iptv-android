@@ -332,7 +332,10 @@ final class Gate {
 
         FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(540), -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
 cardLp.bottomMargin = App.dp(20);
-        view.addView(card, cardLp);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
+scroll.setFillViewport(true);
+scroll.addView(card, cardLp);
+view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
         loginBtn.setOnClickListener(v -> attemptLogin(
                 serverInput.getText().toString().trim(),
