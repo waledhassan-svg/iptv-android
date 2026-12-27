@@ -2,490 +2,225 @@ package tv.iptv.player;
 
 import android.content.Context;
 import android.graphics.Canvas;
+import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.drawable.GradientDrawable;
-import android.os.SystemClock;
-import android.provider.Settings;
-import android.util.Log;
-import android.view.Gravity;
 import android.view.View;
-import android.view.inputmethod.EditorInfo;
-import android.widget.EditText;
-import android.widget.FrameLayout;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
-import org.json.JSONObject;
-
-import java.io.BufferedInputStream;
-import java.io.ByteArrayOutputStream;
-import java.io.IOException;
-import java.io.OutputStream;
-import java.net.Inet4Address;
-import java.net.InetAddress;
-import java.net.NetworkInterface;
-import java.net.ServerSocket;
-import java.net.Socket;
 import java.nio.charset.StandardCharsets;
-import java.util.Collections;
+import java.util.ArrayList;
+import java.util.List;
 
-final class Spinner extends View {
-    private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+final class QrView extends View {
+    private final Paint dark = new Paint();
+    private final Paint light = new Paint();
+    private boolean[][] modules;
 
-    Spinner(Context c) {
+    QrView(Context c) {
         super(c);
-        p.setStyle(Paint.Style.STROKE);
-        p.setStrokeCap(Paint.Cap.ROUND);
-        p.setStrokeWidth(App.dp(3.5f));
+        dark.setColor(Color.BLACK);
+        light.setColor(Color.WHITE);
+    }
+
+    void setText(String text) {
+        modules = (text == null || text.isEmpty()) ? null : QrEncoder.encode(text);
+        invalidate();
     }
 
     @Override
     protected void onDraw(Canvas c) {
-        float pad = App.dp(4), s = Math.min(getWidth(), getHeight());
-        float angle = (SystemClock.uptimeMillis() % 900) / 900f * 360f;
-        p.setColor(0x33D4AF37);
-        c.drawArc(pad, pad, s - pad, s - pad, 0, 360, false, p);
-        p.setColor(Ui.GOLD_BRIGHT);
-        c.drawArc(pad, pad, s - pad, s - pad, angle, 100, false, p);
-        if (getVisibility() == VISIBLE && isShown()) invalidate();
-    }
-}
-final class PairServer {
-    interface Handler { String onCredentials(String server, String user, String pass); }
-    static final int PORT = 8765;
-    private ServerSocket socket;
-    private volatile boolean running;
-
-    static String address() {
-        try {
-            String fallback = null;
-            for (NetworkInterface ni : Collections.list(NetworkInterface.getNetworkInterfaces())) {
-                if (!ni.isUp() || ni.isLoopback()) continue;
-                for (InetAddress addr : Collections.list(ni.getInetAddresses())) {
-                    if (!(addr instanceof Inet4Address) || addr.isLoopbackAddress()) continue;
-                    String host = addr.getHostAddress();
-                    if (host == null || host.startsWith("169.254.")) continue;
-                    if (ni.getName().startsWith("wlan") || ni.getName().startsWith("eth")) return host + ":" + PORT;
-                    fallback = host;
+        c.drawRect(0, 0, getWidth(), getHeight(), light);
+        if (modules == null) return;
+        int n = modules.length;
+        int quiet = 2;
+        float cell = Math.min(getWidth(), getHeight()) / (float) (n + quiet * 2);
+        float ox = (getWidth() - cell * n) / 2f;
+        float oy = (getHeight() - cell * n) / 2f;
+        for (int y = 0; y < n; y++) {
+            for (int x = 0; x < n; x++) {
+                if (modules[y][x]) {
+                    c.drawRect(ox + x * cell, oy + y * cell, ox + (x + 1) * cell + 0.5f, oy + (y + 1) * cell + 0.5f, dark);
                 }
             }
-            return fallback == null ? null : fallback + ":" + PORT;
-        } catch (Exception e) { return null; }
-    }
-
-    void start(final Handler handler) {
-        if (running) return;
-        running = true;
-        Thread t = new Thread(() -> {
-            try {
-                socket = new ServerSocket(PORT);
-                while (running) {
-                    final Socket client = socket.accept();
-                    App.net(() -> serve(client, handler));
-                }
-            } catch (IOException e) {
-                if (running) Log.w(Xtream.TAG, "pairing server stopped: " + e.getMessage());
-            }
-        }, "pair-server");
-        t.setDaemon(true);
-        t.start();
-    }
-
-    void stop() {
-        running = false;
-        try { if (socket != null) socket.close(); } catch (IOException ignored) {}
-        socket = null;
-    }
-
-    private void serve(Socket client, Handler handler) {
-        try (Socket s = client) {
-            s.setSoTimeout(8000);
-            BufferedInputStream in = new BufferedInputStream(s.getInputStream());
-            ByteArrayOutputStream head = new ByteArrayOutputStream();
-            int prev3 = 0, prev2 = 0, prev1 = 0, cur;
-            while ((cur = in.read()) != -1) {
-                head.write(cur);
-                if (prev3 == '\r' && prev2 == '\n' && prev1 == '\r' && cur == '\n') break;
-                prev3 = prev2; prev2 = prev1; prev1 = cur;
-                if (head.size() > 16384) return;
-            }
-            String[] lines = new String(head.toByteArray(), StandardCharsets.UTF_8).split("\r\n");
-            String[] request = lines[0].split(" ");
-            String method = request.length > 0 ? request[0] : "GET";
-            String path = request.length > 1 ? request[1] : "/";
-            int length = 0;
-            for (String line : lines) {
-                if (line.toLowerCase().startsWith("content-length:")) length = (int) Xtream.num(line.substring(15).trim());
-            }
-            OutputStream out = s.getOutputStream();
-            if ("POST".equals(method) && path.startsWith("/pair") && length > 0 && length < 8192) {
-                byte[] body = new byte[length];
-                int got = 0;
-                while (got < length) {
-                    int n = in.read(body, got, length - got);
-                    if (n < 0) break;
-                    got += n;
-                }
-                JSONObject o = new JSONObject(new String(body, 0, got, StandardCharsets.UTF_8));
-                String error = handler.onCredentials(o.optString("server"), o.optString("username"), o.optString("password"));
-                JSONObject reply = new JSONObject();
-                reply.put("ok", error == null);
-                if (error != null) reply.put("error", error);
-                respond(out, "application/json", reply.toString());
-            } else {
-                respond(out, "text/html; charset=utf-8", PAGE);
-            }
-        } catch (Exception e) { Log.w(Xtream.TAG, "pairing request failed"); }
-    }
-
-    private static void respond(OutputStream out, String type, String content) throws IOException {
-        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
-        out.write(("HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\nContent-Length: " + bytes.length
-                + "\r\nCache-Control: no-store\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-        out.write(bytes);
-        out.flush();
-    }
-
-    private static final String PAGE =
-            "<!doctype html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>" +
-            "<meta name='viewport' content='width=device-width,initial-scale=1'>" +
-            "<title>waled tv VIP - تفعيل الاشتراك</title>" +
-            "<style>" +
-            "body{margin:0;background:#070d0c;color:#fff;font-family:system-ui,-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;padding:16px}" +
-            ".card{background:linear-gradient(145deg,#0d1b18,#08100f);border:1px solid rgba(212,175,55,0.35);border-radius:18px;padding:28px 24px;max-width:400px;width:100%;box-shadow:0 20px 50px rgba(0,0,0,0.75)}" +
-            ".logo{text-align:center;font-size:28px;font-weight:800;letter-spacing:1px;margin-bottom:6px;color:#fff}" +
-            ".logo span{color:#00c875}.badge{background:#d4af37;color:#000;font-size:11px;padding:2px 6px;border-radius:6px;vertical-align:super;margin-right:4px}" +
-            ".sub{text-align:center;color:#9ab0ab;font-size:14px;margin-bottom:24px}" +
-            "label{display:block;font-size:13px;color:#d4af37;margin-bottom:6px;font-weight:600}" +
-            "input{width:100%;box-sizing:border-box;background:#050908;border:1px solid #1e332e;border-radius:10px;padding:12px 14px;color:#fff;font-size:15px;margin-bottom:16px;outline:none;direction:ltr}" +
-            "input:focus{border-color:#00c875}" +
-            "button{width:100%;background:linear-gradient(90deg,#00a862,#00c875);color:#fff;border:none;border-radius:12px;padding:14px;font-size:16px;font-weight:700;cursor:pointer;margin-top:4px;box-shadow:0 6px 20px rgba(0,200,117,0.3)}" +
-            "button:disabled{opacity:0.6;cursor:not-allowed}" +
-            "#msg{margin-top:14px;text-align:center;font-size:14px;min-height:20px}" +
-            "</style></head><body>" +
-            "<div class='card'>" +
-            "<div class='logo'>waled <span>tv</span><span class='badge'>VIP</span></div>" +
-            "<div class='sub'>أدخل بيانات الاشتراك لتفعيل الحساب على الشاشة</div>" +
-            "<form id='f'>" +
-            "<label>رابط السيرفر (Server URL)</label>" +
-            "<input id='s' placeholder='http://example.com:8080' required>" +
-            "<label>اسم المستخدم (Username)</label>" +
-            "<input id='u' placeholder='Username' required>" +
-            "<label>كلمة المرور (Password)</label>" +
-            "<input id='p' type='password' placeholder='Password' required>" +
-            "<button id='btn' type='submit'>تفعيل الاشتراك الآن</button>" +
-            "</form>" +
-            "<div id='msg'></div>" +
-            "</div>" +
-            "<script>" +
-            "const f=document.getElementById('f'),m=document.getElementById('msg'),b=document.getElementById('btn');" +
-            "f.onsubmit=async e=>{e.preventDefault();b.disabled=true;m.style.color='#d4af37';m.textContent='جاري التحقق من البيانات...';" +
-            "try{const r=await fetch('/pair',{method:'POST',headers:{'Content-Type':'application/json'}," +
-            "body:JSON.stringify({server:s.value.trim(),username:u.value.trim(),password:p.value.trim()})});" +
-            "const j=await r.json();if(j.ok){m.style.color='#00c875';m.textContent='تم التفعيل بنجاح! جاري تشغيل القنوات...';}" +
-            "else{m.style.color='#ff5c5c';m.textContent=j.error||'بيانات الدخول غير صحيحة';b.disabled=false;}}" +
-            "catch(err){m.style.color='#ff5c5c';m.textContent='تعذر الاتصال بالشاشة';b.disabled=false;}};" +
-            "</script></body></html>";
-}
-final class Gate {
-    private static final String REMOTE_DB_URL = "https://YOUR_https://firebaseio.com";
-
-    final FrameLayout view;
-    private final MainActivity app;
-    private final PairServer pairServer = new PairServer();
-    private final LinearLayout formBox, progressBox;
-    private final EditText serverInput, userInput, passInput;
-    private final TextView statusText, loginBtn, progTitle, progSub, retryBtn, pairHint, deviceCodeText;
-    private final QrView qrView;
-    private final Spinner spinner;
-    private volatile boolean pollingRemote;
-
-    Gate(MainActivity activity) {
-        this.app = activity;
-        view = new FrameLayout(activity);
-        view.setBackgroundColor(Ui.BG);
-        view.setVisibility(View.GONE);
-
-        android.widget.ImageView loginBgImg = new android.widget.ImageView(activity);
-        loginBgImg.setImageResource(R.drawable.login_bg);
-        loginBgImg.setScaleType(android.widget.ImageView.ScaleType.FIT_XY);
-        view.addView(loginBgImg, new FrameLayout.LayoutParams(-1, -1));
-
-        LinearLayout card = new LinearLayout(activity);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(App.dp(24), App.dp(20), App.dp(24), App.dp(20));
-        GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(0xEE091412);
-        cardBg.setCornerRadius(App.dp(16));
-        cardBg.setStroke(App.dp(1.5f), Ui.GOLD_DIM);
-        card.setBackground(cardBg);
-
-        TextView title = Ui.text(activity, 22f, Ui.GOLD_BRIGHT, Ui.BOLD);
-        title.setText("waled tv VIP");
-        title.setGravity(Gravity.CENTER);
-        title.setPadding(0, 0, 0, App.dp(12));
-        card.addView(title);
-
-        formBox = new LinearLayout(activity);
-        formBox.setOrientation(LinearLayout.HORIZONTAL);
-        formBox.setGravity(Gravity.CENTER_VERTICAL);
-
-        LinearLayout qrCol = new LinearLayout(activity);
-        qrCol.setOrientation(LinearLayout.VERTICAL);
-        qrCol.setGravity(Gravity.CENTER);
-        qrCol.setPadding(App.dp(12), App.dp(12), App.dp(12), App.dp(12));
-        GradientDrawable qrBoxBg = new GradientDrawable();
-        qrBoxBg.setColor(0x66050A09);
-        qrBoxBg.setCornerRadius(App.dp(12));
-        qrBoxBg.setStroke(App.dp(1), 0x33D4AF37);
-        qrCol.setBackground(qrBoxBg);
-
-        qrView = new QrView(activity);
-        qrCol.addView(qrView, new LinearLayout.LayoutParams(App.dp(135), App.dp(135)));
-
-        pairHint = Ui.text(activity, 11.5f, 0xFF00C875, Ui.MED);
-        pairHint.setGravity(Gravity.CENTER);
-        pairHint.setPadding(0, App.dp(8), 0, App.dp(6));
-        qrCol.addView(pairHint);
-
-        deviceCodeText = Ui.text(activity, 13f, Ui.GOLD_BRIGHT, Ui.BOLD);
-        deviceCodeText.setText("كود الجهاز: " + getDeviceCode());
-        deviceCodeText.setGravity(Gravity.CENTER);
-        deviceCodeText.setPadding(App.dp(10), App.dp(4), App.dp(10), App.dp(4));
-        GradientDrawable codeBg = new GradientDrawable();
-        codeBg.setColor(0xAA000000);
-        codeBg.setCornerRadius(App.dp(6));
-        deviceCodeText.setBackground(codeBg);
-        qrCol.addView(deviceCodeText);
-
-        LinearLayout.LayoutParams qrColLp = new LinearLayout.LayoutParams(App.dp(220), -2);
-        qrColLp.rightMargin = App.dp(20);
-        formBox.addView(qrCol, qrColLp);
-        LinearLayout inputCol = new LinearLayout(activity);
-        inputCol.setOrientation(LinearLayout.VERTICAL);
-
-        serverInput = createInput(activity, "رابط السيرفر (http://...)", EditorInfo.TYPE_TEXT_VARIATION_URI);
-        userInput = createInput(activity, "اسم المستخدم (Username)", EditorInfo.TYPE_CLASS_TEXT);
-        passInput = createInput(activity, "كلمة المرور (Password)", EditorInfo.TYPE_CLASS_TEXT | EditorInfo.TYPE_TEXT_VARIATION_PASSWORD);
-
-        inputCol.addView(serverInput);
-        inputCol.addView(userInput);
-        inputCol.addView(passInput);
-
-        loginBtn = Ui.text(activity, 15f, 0xFFFFFFFF, Ui.BOLD);
-        loginBtn.setText("تسجيل الدخول");
-        loginBtn.setGravity(Gravity.CENTER);
-        loginBtn.setPadding(0, App.dp(11), 0, App.dp(11));
-        loginBtn.setFocusable(true);
-        GradientDrawable btnBg = new GradientDrawable();
-        btnBg.setColor(0xFF00A862);
-        btnBg.setCornerRadius(App.dp(10));
-        loginBtn.setBackground(btnBg);
-        LinearLayout.LayoutParams btnLp = new LinearLayout.LayoutParams(-1, -2);
-        btnLp.topMargin = App.dp(6);
-        inputCol.addView(loginBtn, btnLp);
-
-        statusText = Ui.text(activity, 12.5f, 0xFFFF6B6B, Ui.REG);
-        statusText.setGravity(Gravity.CENTER);
-        statusText.setPadding(0, App.dp(8), 0, 0);
-        inputCol.addView(statusText);
-
-        formBox.addView(inputCol, new LinearLayout.LayoutParams(0, -2, 1f));
-        card.addView(formBox);
-
-        progressBox = new LinearLayout(activity);
-        progressBox.setOrientation(LinearLayout.VERTICAL);
-        progressBox.setGravity(Gravity.CENTER);
-        progressBox.setVisibility(View.GONE);
-        progressBox.setPadding(0, App.dp(16), 0, App.dp(8));
-
-        spinner = new Spinner(activity);
-        LinearLayout.LayoutParams spLp = new LinearLayout.LayoutParams(App.dp(40), App.dp(40));
-        spLp.gravity = Gravity.CENTER;
-        progressBox.addView(spinner, spLp);
-
-        progTitle = Ui.text(activity, 17f, Ui.TEXT, Ui.BOLD);
-        progTitle.setGravity(Gravity.CENTER);
-        progTitle.setPadding(0, App.dp(14), 0, App.dp(4));
-        progressBox.addView(progTitle);
-
-        progSub = Ui.text(activity, 13.5f, Ui.TEXT2, Ui.REG);
-        progSub.setGravity(Gravity.CENTER);
-        progressBox.addView(progSub);
-
-        retryBtn = Ui.text(activity, 14f, Ui.ON_FOCUS, Ui.BOLD);
-        retryBtn.setText("إعادة المحاولة / تعديل البيانات");
-        retryBtn.setGravity(Gravity.CENTER);
-        retryBtn.setPadding(App.dp(20), App.dp(10), App.dp(20), App.dp(10));
-        retryBtn.setFocusable(true);
-        retryBtn.setVisibility(View.GONE);
-        GradientDrawable retryBg = new GradientDrawable();
-        retryBg.setColor(Ui.GOLD);
-        retryBg.setCornerRadius(App.dp(8));
-        retryBtn.setBackground(retryBg);
-        LinearLayout.LayoutParams rLp = new LinearLayout.LayoutParams(-2, -2);
-        rLp.topMargin = App.dp(16);
-        progressBox.addView(retryBtn, rLp);
-
-        card.addView(progressBox);
-
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(660), -2, Gravity.CENTER);
-        view.addView(card, cardLp);
-
-        loginBtn.setOnClickListener(v -> attemptLogin(
-                serverInput.getText().toString().trim(),
-                userInput.getText().toString().trim(),
-                passInput.getText().toString().trim()
-        ));
-
-        retryBtn.setOnClickListener(v -> showSignIn());
-    }
-private String getDeviceCode() {
-        String id = Settings.Secure.getString(app.getContentResolver(), Settings.Secure.ANDROID_ID);
-        if (id == null || id.length() < 6) id = "WTV123456";
-        return "WTV-" + id.substring(0, 6).toUpperCase();
-    }
-
-    private EditText createInput(Context c, String hint, int inputType) {
-        EditText et = new EditText(c);
-        et.setHint(hint);
-        et.setHintTextColor(Ui.TEXT3);
-        et.setTextColor(Ui.TEXT);
-        et.setTextSize(14);
-        et.setInputType(inputType);
-        et.setSingleLine(true);
-        et.setPadding(App.dp(12), App.dp(10), App.dp(12), App.dp(10));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Ui.BG);
-        bg.setCornerRadius(App.dp(8));
-        bg.setStroke(App.dp(1), Ui.FILL_HI);
-        et.setBackground(bg);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
-        lp.bottomMargin = App.dp(10);
-        et.setLayoutParams(lp);
-        return et;
-    }
-
-    private void attemptLogin(final String server, final String user, final String pass) {
-        if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) {
-            statusText.setText("يرجى إدخال جميع البيانات المطلوبة");
-            return;
         }
-        pollingRemote = false;
-        showProgress("جاري التحقق من الاشتراك", "يرجى الانتظار...");
-        App.net(() -> {
-            final String err = Xtream.signIn(server, user, pass);
-            App.main(() -> {
-                if (err == null) {
-                    pairServer.stop();
-                    app.onSignedIn();
-                } else {
-                    showSignIn();
-                    statusText.setText(err);
-                }
-            });
-        });
     }
 
-    private void startRemotePolling() {
-        if (REMOTE_DB_URL.contains("YOUR_")) return;
-        pollingRemote = true;
-        final String code = getDeviceCode();
-        Thread t = new Thread(() -> {
-            while (pollingRemote && visible()) {
-                try {
-                    String json = Xtream.text(REMOTE_DB_URL + "/devices/" + code + ".json", 8000);
-                    if (json != null && !json.equals("null") && json.startsWith("{")) {
-                        JSONObject o = new JSONObject(json);
-                        String s = o.optString("server", "").trim();
-                        String u = o.optString("user", "").trim();
-                        String p = o.optString("pass", "").trim();
-                        if (!s.isEmpty() && !u.isEmpty() && !p.isEmpty()) {
-                            pollingRemote = false;
-                            App.main(() -> {
-                                serverInput.setText(s);
-                                userInput.setText(u);
-                                passInput.setText(p);
-                                attemptLogin(s, u, p);
-                            });
-                            return;
+    private static final class QrEncoder {
+        private static final int[] EXP = new int[512];
+        private static final int[] LOG = new int[256];
+        // Versions 1..6, EC Level L: {totalDataCodewords, ecCodewordsPerBlock, numBlocks}
+        private static final int[][] PARAMS = {
+                null,
+                {19, 7, 1},
+                {34, 10, 1},
+                {55, 15, 1},
+                {80, 20, 1},
+                {108, 26, 1},
+                {136, 18, 2}
+        };
+        private static final int[][] ALIGN = {
+                null, {}, {6, 18}, {6, 22}, {6, 26}, {6, 30}, {6, 34}
+        };
+
+        static {
+            int x = 1;
+            for (int i = 0; i < 255; i++) {
+                EXP[i] = x;
+                LOG[x] = i;
+                x <<= 1;
+                if ((x & 0x100) != 0) x ^= 0x11D;
+            }
+            for (int i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+        }
+
+        static boolean[][] encode(String text) {
+            byte[] raw = text.getBytes(StandardCharsets.UTF_8);
+            int ver = 1;
+            while (ver <= 6 && raw.length + 2 > PARAMS[ver][0]) ver++;
+            if (ver > 6) return null;
+
+            int dataCap = PARAMS[ver][0];
+            int ecLen = PARAMS[ver][1];
+            int blocks = PARAMS[ver][2];
+
+            List<Integer> bits = new ArrayList<>();
+            appendBits(bits, 0b0100, 4);
+            appendBits(bits, raw.length, 8);
+            for (byte b : raw) appendBits(bits, b & 0xFF, 8);
+            int term = Math.min(4, dataCap * 8 - bits.size());
+            appendBits(bits, 0, term);
+            while (bits.size() % 8 != 0) bits.add(0);
+
+            byte[] data = new byte[dataCap];
+            for (int i = 0; i < bits.size() / 8; i++) {
+                int v = 0;
+                for (int j = 0; j < 8; j++) v = (v << 1) | bits.get(i * 8 + j);
+                data[i] = (byte) v;
+            }
+            for (int i = bits.size() / 8, p = 0; i < dataCap; i++, p++) {
+                data[i] = (byte) ((p & 1) == 0 ? 0xEC : 0x11);
+            }
+
+            int blockData = dataCap / blocks;
+            byte[][] dBlocks = new byte[blocks][blockData];
+            byte[][] eBlocks = new byte[blocks][ecLen];
+            for (int b = 0; b < blocks; b++) {
+                System.arraycopy(data, b * blockData, dBlocks[b], 0, blockData);
+                eBlocks[b] = reedSolomon(dBlocks[b], ecLen);
+            }
+
+            List<Integer> stream = new ArrayList<>();
+            for (int i = 0; i < blockData; i++)
+                for (int b = 0; b < blocks; b++) appendBits(stream, dBlocks[b][i] & 0xFF, 8);
+            for (int i = 0; i < ecLen; i++)
+                for (int b = 0; b < blocks; b++) appendBits(stream, eBlocks[b][i] & 0xFF, 8);
+
+            int size = 17 + ver * 4;
+            boolean[][] m = new boolean[size][size];
+            boolean[][] fn = new boolean[size][size];
+
+            drawFinder(m, fn, 0, 0);
+            drawFinder(m, fn, size - 7, 0);
+            drawFinder(m, fn, 0, size - 7);
+            for (int i = 8; i < size - 8; i++) {
+                setFn(m, fn, i, 6, (i & 1) == 0);
+                setFn(m, fn, 6, i, (i & 1) == 0);
+            }
+            int[] ap = ALIGN[ver];
+            for (int ay : ap) {
+                for (int ax : ap) {
+                    if ((ax == 6 && ay == 6) || (ax == 6 && ay == size - 7) || (ax == size - 7 && ay == 6)) continue;
+                    for (int dy = -2; dy <= 2; dy++)
+                        for (int dx = -2; dx <= 2; dx++)
+                            setFn(m, fn, ax + dx, ay + dy, Math.max(Math.abs(dx), Math.abs(dy)) != 1);
+                }
+            }
+            setFn(m, fn, 8, size - 8, true);
+            reserveFormat(fn, size);
+
+            int idx = 0;
+            boolean up = true;
+            for (int right = size - 1; right >= 1; right -= 2) {
+                if (right == 6) right = 5;
+                for (int i = 0; i < size; i++) {
+                    int y = up ? (size - 1 - i) : i;
+                    for (int dx = 0; dx < 2; dx++) {
+                        int x = right - dx;
+                        if (!fn[y][x]) {
+                            boolean bit = idx < stream.size() && stream.get(idx++) == 1;
+                            if (((x + y) & 1) == 0) bit = !bit;
+                            m[y][x] = bit;
                         }
                     }
-                } catch (Exception ignored) {}
-                try { Thread.sleep(5000); } catch (InterruptedException e) { return; }
+                }
+                up = !up;
             }
-        }, "remote-activate");
-        t.setDaemon(true);
-        t.start();
-    }
 
-    void showSignIn() {
-        view.setVisibility(View.VISIBLE);
-        formBox.setVisibility(View.VISIBLE);
-        progressBox.setVisibility(View.GONE);
-        spinner.setVisibility(View.GONE);
-        statusText.setText("");
-        serverInput.setText(App.prefs.getString("server", ""));
-        userInput.setText(App.prefs.getString("user", ""));
-        passInput.setText(App.prefs.getString("pass", ""));
-        serverInput.requestFocus();
-
-        String addr = PairServer.address();
-        if (addr != null) {
-            String url = "http://" + addr;
-            qrView.setText(url);
-            pairHint.setText("امسح الباركود بكاميرا الهاتف\nأو افتح: " + url);
-        } else {
-            qrView.setVisibility(View.GONE);
-            pairHint.setText("أرسل كود الجهاز للدعم للتفعيل عن بُعد");
+            // Format info for EC Level L (01) + Mask 0 (000) -> 0x77C4
+            int fmt = 0x77C4;
+            for (int i = 0; i <= 5; i++) m[8][i] = ((fmt >> (14 - i)) & 1) == 1;
+            m[8][7] = ((fmt >> 8) & 1) == 1;
+            m[8][8] = ((fmt >> 7) & 1) == 1;
+            m[7][8] = ((fmt >> 6) & 1) == 1;
+            for (int i = 9; i < 15; i++) m[14 - i][8] = ((fmt >> (14 - i)) & 1) == 1;
+            for (int i = 0; i < 8; i++) m[8][size - 1 - i] = ((fmt >> i) & 1) == 1;
+            for (int i = 8; i < 15; i++) m[size - 15 + i][8] = ((fmt >> i) & 1) == 1;
+            return m;
         }
 
-        pairServer.start((server, user, pass) -> {
-            if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) return "يرجى ملء جميع الحقول";
-            App.main(() -> {
-                serverInput.setText(server);
-                userInput.setText(user);
-                passInput.setText(pass);
-                attemptLogin(server, user, pass);
-            });
-            return null;
-        });
+        private static void setFn(boolean[][] m, boolean[][] fn, int x, int y, boolean dark) {
+            m[y][x] = dark;
+            fn[y][x] = true;
+        }
 
-        startRemotePolling();
-    }
+        private static void drawFinder(boolean[][] m, boolean[][] fn, int ox, int oy) {
+            int size = m.length;
+            for (int dy = -1; dy <= 7; dy++) {
+                for (int dx = -1; dx <= 7; dx++) {
+                    int x = ox + dx, y = oy + dy;
+                    if (x < 0 || y < 0 || x >= size || y >= size) continue;
+                    boolean inside = dx >= 0 && dx <= 6 && dy >= 0 && dy <= 6;
+                    boolean dark = inside && (dx == 0 || dx == 6 || dy == 0 || dy == 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4));
+                    setFn(m, fn, x, y, dark);
+                }
+            }
+        }
 
-    void showProgress(String title, String sub) {
-        view.setVisibility(View.VISIBLE);
-        formBox.setVisibility(View.GONE);
-        progressBox.setVisibility(View.VISIBLE);
-        spinner.setVisibility(View.VISIBLE);
-        retryBtn.setVisibility(View.GONE);
-        progTitle.setText(title);
-        progSub.setText(sub);
-    }
+        private static void reserveFormat(boolean[][] fn, int size) {
+            for (int i = 0; i <= 8; i++) {
+                fn[8][i] = true;
+                fn[i][8] = true;
+            }
+            for (int i = 0; i < 8; i++) fn[8][size - 1 - i] = true;
+            for (int i = 0; i < 7; i++) fn[size - 7 + i][8] = true;
+        }
 
-    void setProgress(String sub) {
-        progSub.setText(sub);
-    }
+        private static void appendBits(List<Integer> bits, int val, int count) {
+            for (int i = count - 1; i >= 0; i--) bits.add((val >> i) & 1);
+        }
 
-    void showFailure(String title, String error) {
-        view.setVisibility(View.VISIBLE);
-        formBox.setVisibility(View.GONE);
-        progressBox.setVisibility(View.VISIBLE);
-        spinner.setVisibility(View.GONE);
-        retryBtn.setVisibility(View.VISIBLE);
-        progTitle.setText(title);
-        progSub.setText(error);
-        retryBtn.requestFocus();
-    }
+        private static byte[] reedSolomon(byte[] data, int ecLen) {
+            int[] gen = new int[ecLen + 1];
+            gen[0] = 1;
+            for (int i = 0; i < ecLen; i++) {
+                int root = EXP[i];
+                for (int j = i + 1; j >= 1; j--) {
+                    gen[j] ^= mul(gen[j - 1], root);
+                }
+            }
+            int[] rem = new int[ecLen];
+            for (byte b : data) {
+                int factor = (b & 0xFF) ^ rem[0];
+                System.arraycopy(rem, 1, rem, 0, ecLen - 1);
+                rem[ecLen - 1] = 0;
+                for (int j = 0; j < ecLen; j++) rem[j] ^= mul(gen[j + 1], factor);
+            }
+            byte[] out = new byte[ecLen];
+            for (int i = 0; i < ecLen; i++) out[i] = (byte) rem[i];
+            return out;
+        }
 
-    void hide() {
-        pollingRemote = false;
-        pairServer.stop();
-        view.setVisibility(View.GONE);
-    }
-
-    boolean visible() {
-        return view.getVisibility() == View.VISIBLE;
+        private static int mul(int a, int b) {
+            return (a == 0 || b == 0) ? 0 : EXP[LOG[a] + LOG[b]];
+        }
     }
 }
