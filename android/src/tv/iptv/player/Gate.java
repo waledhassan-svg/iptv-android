@@ -241,7 +241,7 @@ final class Gate {
         qrCol.setBackground(qrBoxBg);
 
         qrView = new QrView(activity);
-        qrCol.addView(qrView, new LinearLayout.LayoutParams(App.dp(135), App.dp(135)));
+        qrCol.addView(qrView, new LinearLayout.LayoutParams(App.dp(105), App.dp(105)));
 
         pairHint = Ui.text(activity, 11.5f, 0xFF00C875, Ui.MED);
         pairHint.setGravity(Gravity.CENTER);
@@ -258,7 +258,7 @@ final class Gate {
         deviceCodeText.setBackground(codeBg);
         qrCol.addView(deviceCodeText);
 
-        LinearLayout.LayoutParams qrColLp = new LinearLayout.LayoutParams(App.dp(220), -2);
+        LinearLayout.LayoutParams qrColLp = new LinearLayout.LayoutParams(App.dp(170), -2);
         qrColLp.rightMargin = App.dp(20);
         formBox.addView(qrCol, qrColLp);
 
@@ -330,7 +330,8 @@ final class Gate {
 
         card.addView(progressBox);
 
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(660), -2, Gravity.CENTER);
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(540), -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+cardLp.bottomMargin = App.dp(20);
         view.addView(card, cardLp);
 
         loginBtn.setOnClickListener(v -> attemptLogin(
