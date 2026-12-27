@@ -134,6 +134,22 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, App.dp(36));
         lp.topMargin = App.dp(8);
         bar.addView(scrub, lp);
+        scrub.setOnTouchListener((v, ev) -> {
+    int act = ev.getActionMasked();
+    if (dur <= 0 || v.getWidth() <= 0) return false;
+    if (act == android.view.MotionEvent.ACTION_DOWN
+            || act == android.view.MotionEvent.ACTION_MOVE
+            || act == android.view.MotionEvent.ACTION_UP) {
+        float frac = Math.max(0f, Math.min(1f, ev.getX() / (float) v.getWidth()));
+        seekTarget = (long) (frac * dur);
+        scrub.set(seekTarget, dur, paused);
+        App.ui.removeCallbacks(commitSeek);
+        if (act == android.view.MotionEvent.ACTION_UP) commitSeek();
+        stay(hideBar, 5000);
+        return true;
+    }
+    return false;
+
         LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setClipChildren(false);
