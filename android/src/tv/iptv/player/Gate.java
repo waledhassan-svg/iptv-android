@@ -439,6 +439,13 @@ view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
                 return;
             }
         }
+          if (!License.isValid()) {
+            String key = licenseInput.getText().toString().trim();
+            if (!License.activate(getDeviceCode(), key)) {
+                statusText.setText("كود التفعيل السنوي غير صالح أو منتهي");
+                return;
+            }
+        }
         pollingRemote = false;
         showProgress("جاري التحقق من الاشتراك", "يرجى الانتظار...");
         App.net(() -> {
