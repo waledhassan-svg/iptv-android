@@ -232,7 +232,7 @@ centerPlayBtn.setVisibility(View.GONE);
 centerPlayBtn.setOnClickListener(v -> toggle());
 view.addView(centerPlayBtn, new FrameLayout.LayoutParams(App.dp(76), App.dp(76), Gravity.CENTER));
          final android.media.AudioManager audioMgr =
-                (android.media.AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
+                (android.media.AudioManager) a.getSystemService(android.content.Context.AUDIO_SERVICE);
         final int maxVol = audioMgr != null
                 ? audioMgr.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) : 15;
         final float[] touchStart = new float[4]; // x, y, startVal, mode (0=none, 1=bright, 2=vol)
@@ -264,10 +264,10 @@ view.addView(centerPlayBtn, new FrameLayout.LayoutParams(App.dp(76), App.dp(76),
                 float delta = dy / (v.getHeight() * 0.65f);
                 float next = Math.max(0f, Math.min(1f, touchStart[2] + delta));
                 if (touchStart[3] == 1f) {
-                    android.view.WindowManager.LayoutParams lp = a.getWindow().getAttributes();
-                    lp.screenBrightness = Math.max(0.05f, next);
-                    a.getWindow().setAttributes(lp);
-                    a.toast("الإضاءة: " + Math.round(lp.screenBrightness * 100) + "%");
+                   android.view.WindowManager.LayoutParams wlp = a.getWindow().getAttributes();
+wlp.screenBrightness = Math.max(0.05f, next);
+a.getWindow().setAttributes(wlp);
+a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
                 } else if (audioMgr != null) {
                     int targetVol = Math.round(next * maxVol);
                     audioMgr.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, targetVol, 0);
