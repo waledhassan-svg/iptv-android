@@ -415,7 +415,7 @@ final class Gate {
         et.setTextSize(14);
         et.setInputType(inputType);
         et.setSingleLine(true);
-        et.setPadding(App.dp(12), App.dp(10), App.dp(12), App.dp(10));
+           et.setPadding(App.dp(10), App.dp(6), App.dp(10), App.dp(6));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Ui.BG);
         bg.setCornerRadius(App.dp(8));
