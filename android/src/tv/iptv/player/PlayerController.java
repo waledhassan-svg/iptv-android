@@ -38,7 +38,7 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
     private final SurfaceView surface;
     private final LiveBanner banner;
     private final LinearLayout bar;
-    private final TextView vodTitle, vodSub, message, subtitles, zapTitle;
+    private final TextView vodTitle, vodSub, message, subtitles, zapTitle, centerPlayBtn;
     private final Scrub scrub;
     private final Btn rwBtn, pauseBtn, ffBtn, audioBtn, subsBtn, aspectBtn, nextBtn;
     private final FrameLayout zap;
