@@ -563,30 +563,8 @@ public class MainActivity extends Activity {
                 .setNegativeButton("لا", null)
                 .show();
     }
-        if (sheet.visible()) { sheet.hide(); return; }
-        if (player.active()) { player.onBack(); return; }
-        if (gate.visible()) { finish(); return; }
-        if (!stack.isEmpty()) { if (!current().onBack()) pop(); return; }
-if (!tabs.isFocused()) {
-            Screen s = current();
-            if (s == null || !s.onBack()) tabs.requestFocus();
-            return;
-        }
-        if (tab != HOME) {
-            tabs.setCurrent(HOME, true);
-            App.ui.removeCallbacks(tabSwitch);
-            showTab(HOME, true);
-            return;
-        }
-      new android.app.AlertDialog.Builder(this)
-                .setTitle("الخروج من البرنامج")
-                .setMessage("هل تريد الخروج من البرنامج؟")
-                .setPositiveButton("نعم", (d, w) -> finish())
-                .setNegativeButton("لا", null)
-                .show();
-    }
-
-    @Override
+       )
+                    @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int code = e.getKeyCode();
         if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
