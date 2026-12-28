@@ -150,9 +150,7 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
             }
             return false;
         });
-    return false;
-
-        LinearLayout row = new LinearLayout(a);
+   LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setClipChildren(false);
         rwBtn = new Btn(a, "<< -15s", Glyph.NONE, () -> jumpBy(-15000));
