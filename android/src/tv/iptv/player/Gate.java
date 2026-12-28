@@ -403,10 +403,9 @@ view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
     }
     
 
-    private String getDeviceCode() {
-        String id = Settings.Secure.getString(app.getContentResolver(), Settings.Secure.ANDROID_ID);
-    String id = Settings.Secure.getString(app.getContentResolver(), Settings.Secure.ANDROID_ID);
-        if (id == null || id.length() < 6) id = "WTV123456";
+
+         String id = Settings.Secure.getString(app.getContentResolver(), Settings.Secure.ANDROID_ID);
+    if (id == null || id.length() < 6) id = "WTV123456";
        
     }
 
