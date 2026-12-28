@@ -550,9 +550,10 @@ final class Gate {
     void hide() {
         pollingRemote = false;
         pairServer.stop();
-        view.setVisibility(View.GONE);
+               view.setVisibility(View.GONE);
     }
 
     boolean visible() {
         return view.getVisibility() == View.VISIBLE;
     }
+}
