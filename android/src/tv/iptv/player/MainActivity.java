@@ -119,7 +119,7 @@ public class MainActivity extends Activity {
             buildScreens();
             tick.run();
 
-            if (App.signedIn()) {
+            if (App.signedIn() && License.isValid()) {
                 enter();
             } else {
                 setAppVisible(false);
