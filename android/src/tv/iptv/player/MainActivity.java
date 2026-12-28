@@ -555,13 +555,12 @@ if (!tabs.isFocused()) {
             showTab(HOME, true);
             return;
         }
-        long now = System.currentTimeMillis();
-        if (now - backAt < 2500) {
-            finish();
-        } else {
-            backAt = now;
-            toast("اضغط رجوع مرة أخرى للخروج");
-        }
+      new android.app.AlertDialog.Builder(this)
+                .setTitle("الخروج من البرنامج")
+                .setMessage("هل تريد الخروج من البرنامج؟")
+                .setPositiveButton("نعم", (d, w) -> finish())
+                .setNegativeButton("لا", null)
+                .show();
     }
 
     @Override
