@@ -437,7 +437,7 @@ view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
         String addr = PairServer.address();
         if (addr != null) {
-            String url = "http://" + addr;
+            String url = "http://" + addr.replace("::", ":");
             qrView.setVisibility(View.VISIBLE);
             qrView.setText(url);
             pairHint.setText("امسح الباركود بكاميرا الهاتف\nأو افتح: " + url);
