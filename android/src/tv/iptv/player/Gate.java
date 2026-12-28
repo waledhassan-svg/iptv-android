@@ -402,15 +402,12 @@ view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
                 .show();
     }
     
-                       .setNegativeButton("إغلاق", null)
-                .show();
-    }
 
     private String getDeviceCode() {
         String id = Settings.Secure.getString(app.getContentResolver(), Settings.Secure.ANDROID_ID);
     String id = Settings.Secure.getString(app.getContentResolver(), Settings.Secure.ANDROID_ID);
         if (id == null || id.length() < 6) id = "WTV123456";
-        return "WTV-" + id.substring(0, 6).toUpperCase();
+       
     }
 
     private EditText createInput(Context c, String hint, int inputType) {
@@ -443,13 +440,7 @@ view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
             if (!License.activate(getDeviceCode(), key)) {
                 statusText.setText("كود التفعيل السنوي غير صالح أو منتهي");
                 return;
-            }
-        }
-          if (!License.isValid()) {
-            String key = licenseInput.getText().toString().trim();
-            if (!License.activate(getDeviceCode(), key)) {
-                statusText.setText("كود التفعيل السنوي غير صالح أو منتهي");
-                return;
+            
             }
         }
         pollingRemote = false;
