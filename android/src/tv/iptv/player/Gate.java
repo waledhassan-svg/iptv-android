@@ -145,7 +145,6 @@ final class PairServer {
         out.write(bytes);
         out.flush();
     }
-
     private static final String PAGE =
             "<!doctype html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>" +
             "<meta name='viewport' content='width=device-width,initial-scale=1'>" +
@@ -194,7 +193,7 @@ final class Gate {
     private final MainActivity app;
     private final PairServer pairServer = new PairServer();
     private final LinearLayout formBox, progressBox;
-  private final EditText serverInput, userInput, passInput, licenseInput;
+    private final EditText serverInput, userInput, passInput, licenseInput;
     private int adminTaps;
     private long lastAdminTap;
     private final TextView statusText, loginBtn, progTitle, progSub, retryBtn, pairHint, deviceCodeText;
@@ -227,7 +226,7 @@ final class Gate {
         title.setGravity(Gravity.CENTER);
         title.setPadding(0, 0, 0, App.dp(12));
         card.addView(title);
-   title.setOnClickListener(v -> {
+        title.setOnClickListener(v -> {
             long now = System.currentTimeMillis();
             if (now - lastAdminTap > 2000L) adminTaps = 0;
             lastAdminTap = now;
@@ -239,7 +238,6 @@ final class Gate {
         formBox = new LinearLayout(activity);
         formBox.setOrientation(LinearLayout.HORIZONTAL);
         formBox.setGravity(Gravity.CENTER_VERTICAL);
-
         LinearLayout qrCol = new LinearLayout(activity);
         qrCol.setOrientation(LinearLayout.VERTICAL);
         qrCol.setGravity(Gravity.CENTER);
@@ -342,11 +340,11 @@ final class Gate {
         card.addView(progressBox);
 
         FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(540), -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-cardLp.bottomMargin = App.dp(20);
+        cardLp.bottomMargin = App.dp(20);
         android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
-scroll.setFillViewport(true);
-scroll.addView(card, cardLp);
-view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        scroll.setFillViewport(true);
+        scroll.addView(card, cardLp);
+        view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
         loginBtn.setOnClickListener(v -> attemptLogin(
                 serverInput.getText().toString().trim(),
@@ -401,12 +399,11 @@ view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
                 .setNegativeButton("إغلاق", null)
                 .show();
     }
-    
 
-
-         String id = Settings.Secure.getString(app.getContentResolver(), Settings.Secure.ANDROID_ID);
-    if (id == null || id.length() < 6) id = "WTV123456";
-       
+    private String getDeviceCode() {
+        String id = Settings.Secure.getString(app.getContentResolver(), Settings.Secure.ANDROID_ID);
+        if (id == null || id.length() < 6) id = "WTV123456";
+        return "WTV-" + id.substring(0, 6).toUpperCase(java.util.Locale.US);
     }
 
     private EditText createInput(Context c, String hint, int inputType) {
@@ -439,7 +436,6 @@ view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
             if (!License.activate(getDeviceCode(), key)) {
                 statusText.setText("كود التفعيل السنوي غير صالح أو منتهي");
                 return;
-            
             }
         }
         pollingRemote = false;
@@ -560,4 +556,3 @@ view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
     boolean visible() {
         return view.getVisibility() == View.VISIBLE;
     }
-}
