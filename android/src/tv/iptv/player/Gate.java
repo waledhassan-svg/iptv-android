@@ -214,7 +214,7 @@ final class Gate {
 
         LinearLayout card = new LinearLayout(activity);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(App.dp(24), App.dp(20), App.dp(24), App.dp(20));
+        card.setPadding(App.dp(16), App.dp(10), App.dp(16), App.dp(10));
         GradientDrawable cardBg = new GradientDrawable();
         cardBg.setColor(0x88091412);
         cardBg.setCornerRadius(App.dp(16));
@@ -339,7 +339,6 @@ final class Gate {
 
         card.addView(progressBox);
 
-         card.setPadding(App.dp(16), App.dp(10), App.dp(16), App.dp(10));
         FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(460), -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         cardLp.bottomMargin = App.dp(8);
         android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
@@ -415,7 +414,7 @@ final class Gate {
         et.setTextSize(14);
         et.setInputType(inputType);
         et.setSingleLine(true);
-           et.setPadding(App.dp(10), App.dp(6), App.dp(10), App.dp(6));
+        et.setPadding(App.dp(10), App.dp(6), App.dp(10), App.dp(6));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Ui.BG);
         bg.setCornerRadius(App.dp(8));
@@ -551,10 +550,11 @@ final class Gate {
     void hide() {
         pollingRemote = false;
         pairServer.stop();
-               view.setVisibility(View.GONE);
+        view.setVisibility(View.GONE);
     }
 
     boolean visible() {
         return view.getVisibility() == View.VISIBLE;
     }
-}
+
+    
