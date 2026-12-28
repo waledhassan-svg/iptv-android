@@ -563,7 +563,7 @@ public class MainActivity extends Activity {
                 .setNegativeButton("لا", null)
                 .show();
     }
-       )
+    
                     @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int code = e.getKeyCode();
