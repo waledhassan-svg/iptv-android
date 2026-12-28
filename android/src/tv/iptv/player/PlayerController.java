@@ -316,7 +316,7 @@ view.addView(centerPlayBtn, new FrameLayout.LayoutParams(App.dp(76), App.dp(76),
         message.setVisibility(View.GONE);
         subtitles.setText("");
         videoW = videoH = 0;
-        aspect = App.prefs.getInt("aspect", 0);
+        aspect = App.prefs.getInt("aspect", 1);
         aspectBtn.set("Picture: " + ASPECTS[aspect], Glyph.NONE);
         if (wasActive) return;
         restoreFocus = a.getCurrentFocus();
@@ -828,7 +828,8 @@ centerPlayBtn.setVisibility(View.VISIBLE);
             stay(hideBar, 5000);
         } else {
             if (mode != NONE && !a.sheet.visible()) view.requestFocus();
-            bar.animate().alpha(0f).translationY(App.dp(16)).setDuration(Ui.ms(260)).withEndAction(() -> {
+            centerPlayBtn.setVisibility(View.GONE);
+            bar.animate().alpha(0f).translationY(App.dp(16)).setDuration(Ui.ms(120)).withEndAction(() -> {
                 if (!barShown) bar.setVisibility(View.GONE);
                 if (!barShown) centerPlayBtn.setVisibility(View.GONE);
             }).start();
