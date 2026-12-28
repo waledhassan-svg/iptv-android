@@ -231,6 +231,57 @@ centerPlayBtn.setBackground(cpBg);
 centerPlayBtn.setVisibility(View.GONE);
 centerPlayBtn.setOnClickListener(v -> toggle());
 view.addView(centerPlayBtn, new FrameLayout.LayoutParams(App.dp(76), App.dp(76), Gravity.CENTER));
+         final android.media.AudioManager audioMgr =
+                (android.media.AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
+        final int maxVol = audioMgr != null
+                ? audioMgr.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) : 15;
+        final float[] touchStart = new float[4]; // x, y, startVal, mode (0=none, 1=bright, 2=vol)
+        final boolean[] touchMoved = new boolean[1];
+
+        view.setOnTouchListener((v, ev) -> {
+            if (mode == NONE || v.getWidth() <= 0 || v.getHeight() <= 0) return false;
+            int act = ev.getActionMasked();
+            if (act == android.view.MotionEvent.ACTION_DOWN) {
+                touchStart[0] = ev.getX();
+                touchStart[1] = ev.getY();
+                touchMoved[0] = false;
+                if (ev.getX() < v.getWidth() * 0.5f) {
+                    touchStart[3] = 1f;
+                    float cur = a.getWindow().getAttributes().screenBrightness;
+                    touchStart[2] = cur < 0f ? 0.5f : cur;
+                } else {
+                    touchStart[3] = 2f;
+                    int curVol = audioMgr != null
+                            ? audioMgr.getStreamVolume(android.media.AudioManager.STREAM_MUSIC) : 0;
+                    touchStart[2] = maxVol > 0 ? (curVol / (float) maxVol) : 0.5f;
+                }
+                return true;
+            }
+            if (act == android.view.MotionEvent.ACTION_MOVE) {
+                float dy = touchStart[1] - ev.getY();
+                if (!touchMoved[0] && Math.abs(dy) < App.dp(14)) return true;
+                touchMoved[0] = true;
+                float delta = dy / (v.getHeight() * 0.65f);
+                float next = Math.max(0f, Math.min(1f, touchStart[2] + delta));
+                if (touchStart[3] == 1f) {
+                    android.view.WindowManager.LayoutParams lp = a.getWindow().getAttributes();
+                    lp.screenBrightness = Math.max(0.05f, next);
+                    a.getWindow().setAttributes(lp);
+                    a.toast("الإضاءة: " + Math.round(lp.screenBrightness * 100) + "%");
+                } else if (audioMgr != null) {
+                    int targetVol = Math.round(next * maxVol);
+                    audioMgr.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, targetVol, 0);
+                    int pct = maxVol > 0 ? Math.round((targetVol * 100f) / maxVol) : 0;
+                    a.toast("الصوت: " + pct + "%");
+                }
+                return true;
+            }
+            if (act == android.view.MotionEvent.ACTION_UP && !touchMoved[0]) {
+                v.performClick();
+                return true;
+            }
+            return false;
+        });
         spinner = new Spinner(a);
         spinner.setVisibility(View.GONE);
         view.addView(spinner, new FrameLayout.LayoutParams(App.dp(40), App.dp(40), Gravity.CENTER));
