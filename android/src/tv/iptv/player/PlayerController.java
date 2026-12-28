@@ -847,6 +847,7 @@ centerPlayBtn.setVisibility(View.VISIBLE);
         try {
             if (paused) p.start(); else p.pause();
             paused = !paused;
+            centerPlayBtn.setText(paused ? "▶" : "||");
         } catch (IllegalStateException ignored) {}
         scrub.set(seekTarget >= 0 ? seekTarget : pos, dur, paused);
         if (paused) App.ui.removeCallbacks(hideBar); else stay(hideBar, 5000);
