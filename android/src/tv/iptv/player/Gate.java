@@ -401,6 +401,51 @@ view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
                 .setNegativeButton("إغلاق", null)
                 .show();
     }
+    private void openAdminPinDialog() {
+        final EditText pinBox = new EditText(app);
+        pinBox.setHint("أدخل رقم PIN");
+        pinBox.setInputType(EditorInfo.TYPE_CLASS_NUMBER | EditorInfo.TYPE_NUMBER_VARIATION_PASSWORD);
+        new android.app.AlertDialog.Builder(app)
+                .setTitle("وضع الأدمن")
+                .setView(pinBox)
+                .setPositiveButton("دخول", (d, w) -> {
+                    if (License.ADMIN_PIN.equals(pinBox.getText().toString().trim())) {
+                        openAdminGeneratorDialog();
+                    } else {
+                        app.toast("رقم PIN غير صحيح");
+                    }
+                })
+                .setNegativeButton("إلغاء", null)
+                .show();
+    }
+
+    private void openAdminGeneratorDialog() {
+        final EditText codeBox = new EditText(app);
+        codeBox.setHint("كود جهاز العميل مثل WTV-A1B2C3");
+        new android.app.AlertDialog.Builder(app)
+                .setTitle("توليد كود تفعيل سنة (365 يومًا)")
+                .setView(codeBox)
+                .setPositiveButton("توليد كود سنة", (d, w) -> {
+                    String client = codeBox.getText().toString().trim();
+                    if (client.isEmpty()) {
+                        app.toast("اكتب كود جهاز العميل أولًا");
+                        return;
+                    }
+                    String generated = License.generateForDays(client, 365);
+                    android.content.ClipboardManager cm =
+                            (android.content.ClipboardManager) app.getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (cm != null) {
+                        cm.setPrimaryClip(android.content.ClipData.newPlainText("license", generated));
+                    }
+                    new android.app.AlertDialog.Builder(app)
+                            .setTitle("تم التوليد والنسخ للحافظة")
+                            .setMessage("الجهاز: " + client.toUpperCase(java.util.Locale.US) + "\nالكود: " + generated)
+                            .setPositiveButton("موافق", null)
+                            .show();
+                })
+                .setNegativeButton("إغلاق", null)
+                .show();
+    }
     private String getDeviceCode() {
         String id = Settings.Secure.getString(app.getContentResolver(), Settings.Secure.ANDROID_ID);
         if (id == null || id.length() < 6) id = "WTV123456";
