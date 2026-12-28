@@ -539,7 +539,30 @@ public class MainActivity extends Activity {
         });
     }
 
-    private void back() {
+        private void back() {
+        if (sheet.visible()) { sheet.hide(); return; }
+        if (player.active()) { player.onBack(); return; }
+        if (gate.visible()) { confirmExit(); return; }
+        if (!stack.isEmpty()) { if (!current().onBack()) pop(); return; }
+        Screen s = current();
+        if (s != null && s.onBack()) return;
+        if (tab != HOME) {
+            tabs.setCurrent(HOME, true);
+            App.ui.removeCallbacks(tabSwitch);
+            showTab(HOME, true);
+            return;
+        }
+        confirmExit();
+    }
+
+    private void confirmExit() {
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("الخروج من البرنامج")
+                .setMessage("هل تريد الخروج من البرنامج؟")
+                .setPositiveButton("نعم", (d, w) -> finish())
+                .setNegativeButton("لا", null)
+                .show();
+    }
         if (sheet.visible()) { sheet.hide(); return; }
         if (player.active()) { player.onBack(); return; }
         if (gate.visible()) { finish(); return; }
