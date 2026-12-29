@@ -11,6 +11,21 @@ import javax.crypto.spec.SecretKeySpec;
 final class License {
     private static final String SECRET = "WALED_PRIVATE_KEY_2026_CHANGE_ME";
     static final String ADMIN_PIN = "19101979";
+    static volatile String lastError = "";
+
+    static String normalizeDevice(String raw) {
+        if (raw == null) return "";
+        String s = raw.trim().toUpperCase(Locale.US)
+                .replace(" ", "")
+                .replace("–", "-")
+                .replace("—", "-");
+        if (s.startsWith("WTV") && !s.startsWith("WTV-") && s.length() > 3) {
+            s = "WTV-" + s.substring(3);
+        } else if (!s.isEmpty() && !s.startsWith("WTV-")) {
+            s = "WTV-" + s;
+        }
+        return s;
+    }
 
     static String generateForDays(String deviceCode, int days) {
         Calendar cal = Calendar.getInstance();
@@ -20,23 +35,43 @@ final class License {
     }
 
     static String generate(String deviceCode, String yyyyMMdd) {
-        String cleanDev = deviceCode == null ? "" : deviceCode.trim().toUpperCase(Locale.US);
+        String cleanDev = normalizeDevice(deviceCode);
         String cleanExp = yyyyMMdd == null ? "" : yyyyMMdd.trim();
         return cleanExp + "-" + sign(cleanDev + "|" + cleanExp);
     }
 
     static boolean activate(String deviceCode, String inputCode) {
-        if (inputCode == null) return false;
-        String clean = inputCode.trim().toUpperCase(Locale.US);
+        lastError = "";
+        if (inputCode == null) {
+            lastError = "الكود فارغ";
+            return false;
+        }
+        String clean = inputCode.trim().toUpperCase(Locale.US)
+                .replace(" ", "")
+                .replace("\u200F", "")
+                .replace("\u200E", "")
+                .replace("–", "-")
+                .replace("—", "-");
         String[] parts = clean.split("-");
-        if (parts.length != 2 || parts[0].length() != 8) return false;
+        if (parts.length != 2 || parts[0].length() != 8) {
+            lastError = "صيغة الكود غير صحيحة";
+            return false;
+        }
 
         String expStr = parts[0];
-        if (!generate(deviceCode, expStr).equals(clean)) return false;
+        String expected = generate(deviceCode, expStr);
+        if (!expected.equals(clean)) {
+            lastError = "الكود لا يطابق هذا الجهاز";
+            return false;
+        }
 
         long now = System.currentTimeMillis();
         long expMillis = parseEndOfDay(expStr);
-        if (expMillis <= now) return false;
+        if (expMillis <= now) {
+            String today = new SimpleDateFormat("yyyyMMdd", Locale.US).format(new Date(now));
+            lastError = "تاريخ الشاشة غير مضبوط (" + today + ")";
+            return false;
+        }
 
         App.prefs.edit()
                 .putLong("license_exp", expMillis)
