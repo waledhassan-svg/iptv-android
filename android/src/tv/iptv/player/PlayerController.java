@@ -102,7 +102,7 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
         surface = new SurfaceView(a);
         surface.setLayerType(View.LAYER_TYPE_NONE, null);
         surface.setZOrderMediaOverlay(true);
-        surface.getHolder().addCallback(this);
+       
         view.addView(surface, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
 
         subtitles = Ui.text(a, 19f, Ui.TEXT, Ui.MED);
