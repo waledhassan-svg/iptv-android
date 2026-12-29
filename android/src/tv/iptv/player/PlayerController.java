@@ -460,11 +460,14 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
             MediaPlayer p = new MediaPlayer();
             try {
                 p.setAudioStreamType(AudioManager.STREAM_MUSIC);
-                HashMap<String, String> headers = new HashMap<>();
-                headers.put("User-Agent", Xtream.UA);
-                headers.put("Accept", "*/*");
-                headers.put("Connection", "keep-alive");
-                p.setDataSource(a, Uri.parse(finalUrl), headers);
+              if (Build.VERSION.SDK_INT <= 19) {
+                    p.setDataSource(finalUrl);
+                } else {
+                    HashMap<String, String> headers = new HashMap<>();
+                    headers.put("User-Agent", Xtream.UA);
+                    headers.put("Accept", "*/*");
+                    p.setDataSource(a, Uri.parse(finalUrl), headers);
+                }
                 p.setDisplay(holder);
                 p.setScreenOnWhilePlaying(true);
                 p.setOnPreparedListener(x -> {
