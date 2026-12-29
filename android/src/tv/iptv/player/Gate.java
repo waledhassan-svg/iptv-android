@@ -444,7 +444,7 @@ final class Gate {
                     .replace("—", "-")
                     .toUpperCase(java.util.Locale.US);
             if (!License.activate(getDeviceCode(), key)) {
-                statusText.setText("كود التفعيل السنوي غير صالح أو منتهي — كود جهازك: " + getDeviceCode());
+                statusText.setText(License.lastError + " — كود جهازك: " + getDeviceCode());
                 return;
             }
         }
