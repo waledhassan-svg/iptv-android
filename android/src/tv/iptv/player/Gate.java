@@ -547,14 +547,14 @@ final class Gate {
         retryBtn.requestFocus();
     }
 
-    void hide() {
+       void hide() {
         pollingRemote = false;
         pairServer.stop();
         view.setVisibility(View.GONE);
     }
-    }  
+
     boolean visible() {
         return view.getVisibility() == View.VISIBLE;
     }
-    }
+}
     
