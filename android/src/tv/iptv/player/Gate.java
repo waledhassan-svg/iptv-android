@@ -50,8 +50,9 @@ final class Spinner extends View {
         if (getVisibility() == VISIBLE && isShown()) invalidate();
     }
 }
+
 final class PairServer {
-    interface Handler { String onCredentials(String server, String user, String pass); }
+    interface Handler { String onCredentials(String server, String user, String pass, String license); }
     static final int PORT = 8765;
     private ServerSocket socket;
     private volatile boolean running;
@@ -127,7 +128,7 @@ final class PairServer {
                     got += n;
                 }
                 JSONObject o = new JSONObject(new String(body, 0, got, StandardCharsets.UTF_8));
-                String error = handler.onCredentials(o.optString("server"), o.optString("username"), o.optString("password"));
+                String error = handler.onCredentials(o.optString("server"), o.optString("username"), o.optString("password"), o.optString("license"));
                 JSONObject reply = new JSONObject();
                 reply.put("ok", error == null);
                 if (error != null) reply.put("error", error);
@@ -172,6 +173,8 @@ final class PairServer {
             "<input id='u' placeholder='Username' required>" +
             "<label>كلمة المرور (Password)</label>" +
             "<input id='p' type='password' placeholder='Password' required>" +
+            "<label>كود التفعيل السنوي (License Key)</label>" +
+            "<input id='l' placeholder='YYYYMMDD-XXXXXXXXXX'>" +
             "<button id='btn' type='submit'>تفعيل الاشتراك الآن</button>" +
             "</form>" +
             "<div id='msg'></div>" +
@@ -180,12 +183,13 @@ final class PairServer {
             "const f=document.getElementById('f'),m=document.getElementById('msg'),b=document.getElementById('btn');" +
             "f.onsubmit=async e=>{e.preventDefault();b.disabled=true;m.style.color='#d4af37';m.textContent='جاري التحقق من البيانات...';" +
             "try{const r=await fetch('/pair',{method:'POST',headers:{'Content-Type':'application/json'}," +
-            "body:JSON.stringify({server:s.value.trim(),username:u.value.trim(),password:p.value.trim()})});" +
+            "body:JSON.stringify({server:s.value.trim(),username:u.value.trim(),password:p.value.trim(),license:l.value.trim()})});" +
             "const j=await r.json();if(j.ok){m.style.color='#00c875';m.textContent='تم التفعيل بنجاح! جاري تشغيل القنوات...';}" +
             "else{m.style.color='#ff5c5c';m.textContent=j.error||'بيانات الدخول غير صحيحة';b.disabled=false;}}" +
             "catch(err){m.style.color='#ff5c5c';m.textContent='تعذر الاتصال بالشاشة';b.disabled=false;}};" +
             "</script></body></html>";
 }
+
 final class Gate {
     private static final String REMOTE_DB_URL = "https://YOUR_https://firebaseio.com";
 
@@ -431,16 +435,18 @@ final class Gate {
             statusText.setText("يرجى إدخال جميع البيانات المطلوبة");
             return;
         }
-      /*
         if (!License.isValid()) {
-            String key = licenseInput.getText().toString().trim();
+            String key = licenseInput.getText().toString()
+                    .trim()
+                    .replace(" ", "")
+                    .replace("–", "-")
+                    .replace("—", "-")
+                    .toUpperCase(java.util.Locale.US);
             if (!License.activate(getDeviceCode(), key)) {
-                statusText.setText("كود التفعيل السنوي غير صالح أو منتهي");
+                statusText.setText("كود التفعيل السنوي غير صالح أو منتهي — كود جهازك: " + getDeviceCode());
                 return;
             }
         }
-        */
-
         pollingRemote = false;
         showProgress("جاري التحقق من الاشتراك", "يرجى الانتظار...");
         App.net(() -> {
@@ -495,17 +501,11 @@ final class Gate {
         progressBox.setVisibility(View.GONE);
         spinner.setVisibility(View.GONE);
         statusText.setText("");
+        licenseInput.setVisibility(View.VISIBLE);
         serverInput.setText(App.prefs.getString("server", ""));
         userInput.setText(App.prefs.getString("user", ""));
         passInput.setText(App.prefs.getString("pass", ""));
         serverInput.requestFocus();
-        licenseInput.setVisibility(View.GONE);
-        final String savedS = serverInput.getText().toString().trim();
-        final String savedU = userInput.getText().toString().trim();
-        final String savedP = passInput.getText().toString().trim();
-        if (!savedS.isEmpty() && !savedU.isEmpty() && !savedP.isEmpty()) {
-            App.ui.postDelayed(() -> attemptLogin(savedS, savedU, savedP), 250);
-        }
 
         String addr = PairServer.address();
         if (addr != null) {
@@ -518,12 +518,18 @@ final class Gate {
             pairHint.setText("أرسل كود الجهاز للدعم للتفعيل عن بُعد");
         }
 
-        pairServer.start((server, user, pass) -> {
-            if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) return "يرجى ملء جميع الحقول";
+        pairServer.start((server, user, pass, license) -> {
+            if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) {
+                return "يرجى ملء بيانات السيرفر كاملة";
+            }
+            if (!License.isValid() && license.isEmpty()) {
+                return "أدخل كود التفعيل السنوي — كود الجهاز: " + getDeviceCode();
+            }
             App.main(() -> {
                 serverInput.setText(server);
                 userInput.setText(user);
                 passInput.setText(pass);
+                if (!license.isEmpty()) licenseInput.setText(license);
                 attemptLogin(server, user, pass);
             });
             return null;
@@ -557,7 +563,7 @@ final class Gate {
         retryBtn.requestFocus();
     }
 
-       void hide() {
+    void hide() {
         pollingRemote = false;
         pairServer.stop();
         view.setVisibility(View.GONE);
@@ -567,4 +573,3 @@ final class Gate {
         return view.getVisibility() == View.VISIBLE;
     }
 }
-    
