@@ -499,6 +499,13 @@ final class Gate {
         userInput.setText(App.prefs.getString("user", ""));
         passInput.setText(App.prefs.getString("pass", ""));
         serverInput.requestFocus();
+        licenseInput.setVisibility(View.GONE);
+        final String savedS = serverInput.getText().toString().trim();
+        final String savedU = userInput.getText().toString().trim();
+        final String savedP = passInput.getText().toString().trim();
+        if (!savedS.isEmpty() && !savedU.isEmpty() && !savedP.isEmpty()) {
+            App.ui.postDelayed(() -> attemptLogin(savedS, savedU, savedP), 250);
+        }
 
         String addr = PairServer.address();
         if (addr != null) {
