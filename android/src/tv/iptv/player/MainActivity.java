@@ -255,8 +255,8 @@ public class MainActivity extends Activity {
 
     boolean syncing() { return syncing; }
 
-    String liveFormat() {
-        return App.prefs.getString("live_fmt", App.prefs.getBoolean("acct_ts", true) ? "ts" : "m3u8");
+       String liveFormat() {
+        return App.prefs.getString("live_fmt", "m3u8");
     }
 
     void sync(final boolean blocking) {
