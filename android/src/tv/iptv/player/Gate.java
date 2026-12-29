@@ -552,9 +552,9 @@ final class Gate {
         pairServer.stop();
         view.setVisibility(View.GONE);
     }
-
+    }  
     boolean visible() {
         return view.getVisibility() == View.VISIBLE;
     }
-
+    }
     
