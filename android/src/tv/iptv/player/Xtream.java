@@ -258,6 +258,17 @@ final class Xtream {
             vod = loadItems(App.VOD, "get_vod_streams", p, "Movies", g);
         } catch (Exception e) {
             Log.w(TAG, "movies sync failed: " + e);
+            p.on("Movies error: " + e.getClass().getSimpleName(), 0);
+        }
+        live(g);
+        try {
+            p.on("Series", 0);
+            loadCats(App.SERIES, "get_series_categories", g);
+            series = loadItems(App.SERIES, "get_series", p, "Series", g);
+        } catch (Exception e) {
+            Log.w(TAG, "series sync failed: " + e);
+            p.on("Series error: " + e.getClass().getSimpleName(), 0);
+      
         }
         live(g);
         try {
