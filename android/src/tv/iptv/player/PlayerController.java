@@ -525,9 +525,9 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
         try {
             if (p != null && mode != LIVE) dur = Math.max(0, p.getDuration());
         } catch (IllegalStateException ignored) {}
-        App.ui.removeCallbacks(spinnerOff);
-        App.ui.postDelayed(spinnerOff, 2500);
+        spinnerShow(false);
         if (mode != LIVE) stay(hideBar, 5000);
+      
     }
 
     private void onRendering() {
