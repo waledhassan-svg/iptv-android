@@ -10,7 +10,7 @@ import javax.crypto.spec.SecretKeySpec;
 
 final class License {
     private static final String SECRET = "WALED_PRIVATE_KEY_2026_CHANGE_ME";
-    static final String ADMIN_PIN = "258099";
+    static final String ADMIN_PIN = "19101979";
 
     static String generateForDays(String deviceCode, int days) {
         Calendar cal = Calendar.getInstance();
