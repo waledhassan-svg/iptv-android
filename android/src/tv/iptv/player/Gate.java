@@ -440,7 +440,7 @@ final class Gate {
             }
         }
         */
-      /*
+
         pollingRemote = false;
         showProgress("جاري التحقق من الاشتراك", "يرجى الانتظار...");
         App.net(() -> {
