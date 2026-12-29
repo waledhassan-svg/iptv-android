@@ -251,7 +251,16 @@ public class MainActivity extends Activity {
         tabs.requestFocus();
     }
 
-    void onSignedIn() { sync(true); }
+   void onSignedIn() {
+        App.ui.postDelayed(() -> {
+            try {
+                sync(true);
+            } catch (Throwable t) {
+                Log.e(Xtream.TAG, "onSignedIn failed", t);
+                toast("خطأ عند بدء التحميل: " + t.getClass().getSimpleName());
+            }
+        }, 350);
+    }
 
     boolean syncing() { return syncing; }
 
@@ -280,9 +289,9 @@ public class MainActivity extends Activity {
                     else ((SettingsScreen) screens[SETTINGS]).syncStatus(text);
                 }));
                 App.db.applyGroups();
-            } catch (Exception e) {
+           } catch (Throwable e) {
                 Log.w(Xtream.TAG, "sync failed: " + e);
-                error = "تعذر الاتصال بالسيرفر. تأكد من الإنترنت وحاول مرة أخرى.";
+                error = "تعذر التحميل: " + e.getClass().getSimpleName();
             }
             final String failed = error;
             App.main(() -> {
