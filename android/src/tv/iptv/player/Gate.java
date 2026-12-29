@@ -431,6 +431,7 @@ final class Gate {
             statusText.setText("يرجى إدخال جميع البيانات المطلوبة");
             return;
         }
+       /*
         if (!License.isValid()) {
             String key = licenseInput.getText().toString().trim();
             if (!License.activate(getDeviceCode(), key)) {
@@ -438,6 +439,7 @@ final class Gate {
                 return;
             }
         }
+      /*
         pollingRemote = false;
         showProgress("جاري التحقق من الاشتراك", "يرجى الانتظار...");
         App.net(() -> {
