@@ -6,6 +6,7 @@ import android.graphics.drawable.GradientDrawable;
 import android.media.AudioManager;
 import android.media.MediaPlayer;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.SystemClock;
@@ -99,6 +100,8 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
         });
 
         surface = new SurfaceView(a);
+        surface.setLayerType(View.LAYER_TYPE_NONE, null);
+        surface.setZOrderMediaOverlay(true);
         surface.getHolder().addCallback(this);
         view.addView(surface, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
 
@@ -150,7 +153,7 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
             }
             return false;
         });
-   LinearLayout row = new LinearLayout(a);
+        LinearLayout row = new LinearLayout(a);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setClipChildren(false);
         rwBtn = new Btn(a, "<< -15s", Glyph.NONE, () -> jumpBy(-15000));
@@ -170,6 +173,7 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
         lp.topMargin = App.dp(10);
         bar.addView(row, lp);
         view.addView(bar, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+
         zap = new FrameLayout(a);
         zap.setVisibility(View.GONE);
         zap.setAlpha(0f);
@@ -220,22 +224,24 @@ final class PlayerController implements SurfaceHolder.Callback, Epg.Listener, Sc
         fl.topMargin = App.dp(Ui.EDGE_V + 26);
         zap.addView(zapList, fl);
         view.addView(zap, new FrameLayout.LayoutParams(-1, -1));
-centerPlayBtn = Ui.text(a, 30f, Ui.GOLD_BRIGHT, Ui.BOLD);
-centerPlayBtn.setText("||");
-centerPlayBtn.setGravity(Gravity.CENTER);
-GradientDrawable cpBg = new GradientDrawable();
-cpBg.setColor(0xAA000000);
-cpBg.setShape(GradientDrawable.OVAL);
-cpBg.setStroke(App.dp(2), Ui.GOLD);
-centerPlayBtn.setBackground(cpBg);
-centerPlayBtn.setVisibility(View.GONE);
-centerPlayBtn.setOnClickListener(v -> toggle());
-view.addView(centerPlayBtn, new FrameLayout.LayoutParams(App.dp(76), App.dp(76), Gravity.CENTER));
-         final android.media.AudioManager audioMgr =
+
+        centerPlayBtn = Ui.text(a, 30f, Ui.GOLD_BRIGHT, Ui.BOLD);
+        centerPlayBtn.setText("||");
+        centerPlayBtn.setGravity(Gravity.CENTER);
+        GradientDrawable cpBg = new GradientDrawable();
+        cpBg.setColor(0xAA000000);
+        cpBg.setShape(GradientDrawable.OVAL);
+        cpBg.setStroke(App.dp(2), Ui.GOLD);
+        centerPlayBtn.setBackground(cpBg);
+        centerPlayBtn.setVisibility(View.GONE);
+        centerPlayBtn.setOnClickListener(v -> toggle());
+        view.addView(centerPlayBtn, new FrameLayout.LayoutParams(App.dp(76), App.dp(76), Gravity.CENTER));
+
+        final android.media.AudioManager audioMgr =
                 (android.media.AudioManager) a.getSystemService(android.content.Context.AUDIO_SERVICE);
         final int maxVol = audioMgr != null
                 ? audioMgr.getStreamMaxVolume(android.media.AudioManager.STREAM_MUSIC) : 15;
-        final float[] touchStart = new float[4]; // x, y, startVal, mode (0=none, 1=bright, 2=vol)
+        final float[] touchStart = new float[4];
         final boolean[] touchMoved = new boolean[1];
 
         view.setOnTouchListener((v, ev) -> {
@@ -264,10 +270,10 @@ view.addView(centerPlayBtn, new FrameLayout.LayoutParams(App.dp(76), App.dp(76),
                 float delta = dy / (v.getHeight() * 0.65f);
                 float next = Math.max(0f, Math.min(1f, touchStart[2] + delta));
                 if (touchStart[3] == 1f) {
-                   android.view.WindowManager.LayoutParams wlp = a.getWindow().getAttributes();
-wlp.screenBrightness = Math.max(0.05f, next);
-a.getWindow().setAttributes(wlp);
-a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
+                    android.view.WindowManager.LayoutParams wlp = a.getWindow().getAttributes();
+                    wlp.screenBrightness = Math.max(0.05f, next);
+                    a.getWindow().setAttributes(wlp);
+                    a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
                 } else if (audioMgr != null) {
                     int targetVol = Math.round(next * maxVol);
                     audioMgr.setStreamVolume(android.media.AudioManager.STREAM_MUSIC, targetVol, 0);
@@ -282,6 +288,7 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
             }
             return false;
         });
+
         spinner = new Spinner(a);
         spinner.setVisibility(View.GONE);
         view.addView(spinner, new FrameLayout.LayoutParams(App.dp(40), App.dp(40), Gravity.CENTER));
@@ -355,7 +362,6 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
         open(Xtream.episodeUrl(e.id, e.ext), resumeAt);
         setBar(true);
     }
-
     private void begin(int nextMode) {
         boolean wasActive = mode != NONE;
         mode = nextMode;
@@ -372,10 +378,8 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
         if (wasActive) return;
         restoreFocus = a.getCurrentFocus();
         view.setVisibility(View.VISIBLE);
-        view.setAlpha(0f);
-        view.animate().alpha(1f).setDuration(Ui.ms(220)).withEndAction(() -> {
-            if (mode != NONE) a.setAppVisible(false);
-        }).start();
+        view.setAlpha(1f);
+        a.setAppVisible(false);
         view.requestFocus();
         a.getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         Epg.addListener(this);
@@ -401,15 +405,14 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
         View back = restoreFocus;
         restoreFocus = null;
         if (back != null && back.isAttachedToWindow() && back.isShown()) back.requestFocus(); else a.focusContent();
-        view.animate().alpha(0f).setDuration(Ui.ms(200)).withEndAction(() -> {
-            if (mode == NONE) view.setVisibility(View.GONE);
-        }).start();
+        view.setVisibility(View.GONE);
         a.onPlayerClosed(liveId);
         App.bg(() -> {
             if (progress != null) App.db.saveProg(progress);
             App.main(a::dataChanged);
         });
     }
+
     private String resolveUrl(String rawUrl) {
         String current = rawUrl;
         try {
@@ -452,7 +455,7 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
         ph.post(() -> {
             releaseNow();
             if (g != gen) return;
-            String finalUrl = resolveUrl(u);
+            String finalUrl = Build.VERSION.SDK_INT <= 19 ? resolveUrl(u) : u;
             if (g != gen) return;
             MediaPlayer p = new MediaPlayer();
             try {
@@ -463,12 +466,13 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
                 headers.put("Connection", "keep-alive");
                 p.setDataSource(a, Uri.parse(finalUrl), headers);
                 p.setDisplay(holder);
+                p.setScreenOnWhilePlaying(true);
                 p.setOnPreparedListener(x -> {
                     if (g != gen) return;
                     try {
                         if (start > 0) x.seekTo((int) start);
                         x.start();
-                    } catch (IllegalStateException ignored) {}
+                    } catch (Throwable ignored) {}
                     App.main(() -> { if (g == gen) onPrepared(); });
                 });
                 p.setOnVideoSizeChangedListener((x, w, h) -> App.main(() -> {
@@ -497,14 +501,16 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
                     return true;
                 });
                 p.setOnCompletionListener(x -> App.main(() -> { if (g == gen) onEnded(); }));
-                p.setOnTimedTextListener((x, text) -> {
-                    final String line = text == null || text.getText() == null ? "" : text.getText().trim();
-                    App.main(() -> { if (g == gen) subtitles.setText(line); });
-                });
+                if (Build.VERSION.SDK_INT >= 21) {
+                    p.setOnTimedTextListener((x, text) -> {
+                        final String line = text == null || text.getText() == null ? "" : text.getText().trim();
+                        App.main(() -> { if (g == gen) subtitles.setText(line); });
+                    });
+                }
                 mp = p;
                 p.prepareAsync();
-            } catch (Exception e) {
-                try { p.release(); } catch (Exception ignored) {}
+            } catch (Throwable e) {
+                try { p.release(); } catch (Throwable ignored) {}
                 mp = null;
                 App.main(() -> { if (g == gen) onFailed(-1, 0); });
             }
@@ -515,8 +521,8 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
         MediaPlayer old = mp;
         mp = null;
         if (old == null) return;
-        try { old.reset(); } catch (Exception ignored) {}
-        try { old.release(); } catch (Exception ignored) {}
+        try { old.reset(); } catch (Throwable ignored) {}
+        try { old.release(); } catch (Throwable ignored) {}
     }
 
     private void onPrepared() {
@@ -524,10 +530,9 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
         MediaPlayer p = mp;
         try {
             if (p != null && mode != LIVE) dur = Math.max(0, p.getDuration());
-        } catch (IllegalStateException ignored) {}
+        } catch (Throwable ignored) {}
         spinnerShow(false);
         if (mode != LIVE) stay(hideBar, 5000);
-      
     }
 
     private void onRendering() {
@@ -546,10 +551,10 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
     private void onFailed(int what, int extra) {
         prepared = false;
         if (mode == LIVE) {
-            if (retries < 2) {
+            if (retries < 1) {
                 retries++;
                 App.ui.removeCallbacks(tuner);
-                App.ui.postDelayed(tuner, 1200);
+                App.ui.postDelayed(tuner, 800);
                 return;
             }
             if (!altFormat) {
@@ -559,7 +564,7 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
                 App.ui.postDelayed(tuner, 300);
                 return;
             }
-            fail("هذه القناة لا تستجيب حالياً.\nاضغط أعلى أو أسفل لتجربة قناة أخرى.");
+            fail("تعذر تشغيل القناة (" + what + "/" + extra + ").\nاضغط أعلى أو أسفل لتجربة قناة أخرى.");
         } else if (mode != NONE) {
             if (retries < 1 && url != null) {
                 retries++;
@@ -572,11 +577,7 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
                 open(altUrl, pos);
                 return;
             }
-            if (url != null && launchExternalPlayer(url)) {
-                close();
-                return;
-            }
-            fail("تعذر تشغيل هذا الفيديو.\nيرجى تثبيت تطبيق VLC Player على الجهاز لتشغيل جميع الصيغ.");
+            fail("تعذر فك ترميز الفيديو (" + what + "/" + extra + ").\nجرّب نسخة بجودة أقل أو ثبّت VLC Player.");
         }
     }
 
@@ -599,7 +600,7 @@ a.toast("الإضاءة: " + Math.round(wlp.screenBrightness * 100) + "%");
         message.setText(text);
         message.setVisibility(View.VISIBLE);
     }
-private void onEnded() {
+    private void onEnded() {
         if (mode == LIVE) { onFailed(); return; }
         final Prog done = buildProgress(true);
         if (done != null) App.bg(() -> App.db.saveProg(done));
@@ -622,7 +623,7 @@ private void onEnded() {
                     pos = p.getCurrentPosition();
                 }
                 if (dur <= 0 && mode != LIVE) dur = Math.max(0, p.getDuration());
-            } catch (IllegalStateException ignored) {}
+            } catch (Throwable ignored) {}
         }
         if (mode == LIVE) {
             if (bannerShown) banner.invalidate();
@@ -845,6 +846,7 @@ private void onEnded() {
             zapList.each((v, p) -> { if (p < channels.size() && channels.get(p).id == id) zapList.rebind(p); });
         }
     }
+
     private void liveOptions() {
         if (index >= channels.size()) return;
         final Item it = channels.get(index);
@@ -861,7 +863,6 @@ private void onEnded() {
             });
         });
     }
-
     private void setBar(boolean on) {
         App.ui.removeCallbacks(hideBar);
         if (on == barShown) {
@@ -872,18 +873,16 @@ private void onEnded() {
         if (on) {
             scrub.set(seekTarget >= 0 ? seekTarget : pos, dur, paused);
             bar.setVisibility(View.VISIBLE);
+            bar.setAlpha(1f);
+            bar.setTranslationY(0);
             centerPlayBtn.setText(paused ? "▶" : "||");
-centerPlayBtn.setVisibility(View.VISIBLE);
-            bar.animate().alpha(1f).translationY(0).setDuration(Ui.ms(220)).setInterpolator(Ui.EASE).withEndAction(null).start();
+            centerPlayBtn.setVisibility(View.VISIBLE);
             scrub.requestFocus();
             stay(hideBar, 5000);
         } else {
             if (mode != NONE && !a.sheet.visible()) view.requestFocus();
+            bar.setVisibility(View.GONE);
             centerPlayBtn.setVisibility(View.GONE);
-            bar.animate().alpha(0f).translationY(App.dp(16)).setDuration(Ui.ms(120)).withEndAction(() -> {
-                if (!barShown) bar.setVisibility(View.GONE);
-                if (!barShown) centerPlayBtn.setVisibility(View.GONE);
-            }).start();
         }
     }
 
@@ -900,7 +899,7 @@ centerPlayBtn.setVisibility(View.VISIBLE);
             if (paused) p.start(); else p.pause();
             paused = !paused;
             centerPlayBtn.setText(paused ? "▶" : "||");
-        } catch (IllegalStateException ignored) {}
+        } catch (Throwable ignored) {}
         scrub.set(seekTarget >= 0 ? seekTarget : pos, dur, paused);
         if (paused) App.ui.removeCallbacks(hideBar); else stay(hideBar, 5000);
         if (paused) saveProgress(false);
@@ -921,7 +920,7 @@ centerPlayBtn.setVisibility(View.VISIBLE);
             scrub.set(pos, total, paused);
             spinnerShow(true);
             stay(hideBar, 5000);
-        } catch (Exception ignored) {
+        } catch (Throwable ignored) {
             seeking = false;
         }
     }
@@ -947,7 +946,7 @@ centerPlayBtn.setVisibility(View.VISIBLE);
                 p.seekTo((int) seekTarget);
                 pos = seekTarget;
                 spinnerShow(true);
-            } catch (IllegalStateException e) {
+            } catch (Throwable e) {
                 seeking = false;
             }
         }
@@ -982,12 +981,12 @@ centerPlayBtn.setVisibility(View.VISIBLE);
                 try {
                     int s = p.getSelectedTrack(t);
                     if (s >= 0) current = s;
-                } catch (Exception ignored) {}
+                } catch (Throwable ignored) {}
             }
             final int selected = current;
             if (!audio) {
                 o.add(new Sheet.Option("إيقاف الترجمة", null, selected < 0 ? Glyph.CHECK : Glyph.NONE, () -> {
-                    try { if (selected >= 0) p.deselectTrack(selected); } catch (Exception ignored) {}
+                    try { if (selected >= 0) p.deselectTrack(selected); } catch (Throwable ignored) {}
                     subtitles.setText("");
                 }));
             }
@@ -1001,10 +1000,10 @@ centerPlayBtn.setVisibility(View.VISIBLE);
                 final int track = i;
                 if (i == selected) chosen = o.size();
                 o.add(new Sheet.Option(language(infos[i].getLanguage(), n), null, i == selected ? Glyph.CHECK : Glyph.NONE, () -> {
-                    try { p.selectTrack(track); } catch (Exception e) { a.toast("تعذر اختيار هذا المسار"); }
+                    try { p.selectTrack(track); } catch (Throwable e) { a.toast("تعذر اختيار هذا المسار"); }
                 }));
             }
-        } catch (Exception e) {
+        } catch (Throwable e) {
             Log.w(Xtream.TAG, "track list failed: " + e.getClass().getSimpleName());
         }
         if (o.size() <= (audio ? 0 : 1)) {
@@ -1041,7 +1040,7 @@ centerPlayBtn.setVisibility(View.VISIBLE);
             case KeyEvent.KEYCODE_CHANNEL_UP:
             case KeyEvent.KEYCODE_CHANNEL_DOWN:
                 if (mode == LIVE && !zapShown) {
-                    if (down) switchTo(index + (code == KeyEvent.KEYCODE_CHANNEL_UP ? 1 : -1), 350);
+                    if (down) switchTo(index + (code == KeyEvent.KEYCODE_CHANNEL_UP ? 1 : -1), 120);
                     return true;
                 }
                 return false;
@@ -1056,8 +1055,8 @@ centerPlayBtn.setVisibility(View.VISIBLE);
             if (zapShown) return false;
             if (!down) return true;
             switch (code) {
-                case KeyEvent.KEYCODE_DPAD_UP: switchTo(index - 1, 350); break;
-                case KeyEvent.KEYCODE_DPAD_DOWN: switchTo(index + 1, 350); break;
+                case KeyEvent.KEYCODE_DPAD_UP: switchTo(index - 1, 120); break;
+                case KeyEvent.KEYCODE_DPAD_DOWN: switchTo(index + 1, 120); break;
                 case KeyEvent.KEYCODE_DPAD_CENTER:
                 case KeyEvent.KEYCODE_ENTER: if (first) setZap(true); break;
                 case KeyEvent.KEYCODE_DPAD_LEFT: if (first) recall(); break;
