@@ -350,10 +350,11 @@ final class Gate {
         scroll.addView(card, cardLp);
         view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
-        loginBtn.setOnClickListener(v -> attemptLogin(
+         loginBtn.setOnClickListener(v -> attemptLogin(
                 serverInput.getText().toString().trim(),
                 userInput.getText().toString().trim(),
-                passInput.getText().toString().trim()
+                passInput.getText().toString().trim(),
+                licenseInput.getText().toString().trim()
         ));
 
         retryBtn.setOnClickListener(v -> showSignIn());
@@ -430,13 +431,13 @@ final class Gate {
         return et;
     }
 
-    private void attemptLogin(final String server, final String user, final String pass) {
+  private void attemptLogin(final String server, final String user, final String pass, final String rawLicense) {
         if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) {
             statusText.setText("يرجى إدخال جميع البيانات المطلوبة");
             return;
         }
         if (!License.isValid()) {
-            String key = licenseInput.getText().toString()
+            String key = (rawLicense == null ? "" : rawLicense)
                     .trim()
                     .replace(" ", "")
                     .replace("–", "-")
@@ -482,7 +483,7 @@ final class Gate {
                                 serverInput.setText(s);
                                 userInput.setText(u);
                                 passInput.setText(p);
-                                attemptLogin(s, u, p);
+                               attemptLogin(s, u, p, "");
                             });
                             return;
                         }
@@ -530,7 +531,7 @@ final class Gate {
                 userInput.setText(user);
                 passInput.setText(pass);
                 if (!license.isEmpty()) licenseInput.setText(license);
-                attemptLogin(server, user, pass);
+                attemptLogin(server, user, pass, license);
             });
             return null;
         });
