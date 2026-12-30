@@ -339,11 +339,16 @@ final class LiveScreen extends Screen implements Epg.Listener {
         }
     }
 
-    private void loadChannels() {
+   private void loadChannels() {
         final String id = currentCat;
         if (id == null) return;
         App.prefs.edit().putString("live_cat", id).apply();
         App.bg(() -> {
+            if (!FAV.equals(id) && !RECENT.equals(id) && !ALL.equals(id) && App.db.items(App.LIVE, id).isEmpty()) {
+                try {
+                    Xtream.loadCategory(App.LIVE, id, (s, n) -> {}, Xtream.epoch);
+                } catch (Exception ignored) {}
+            }
             final List<Item> list = FAV.equals(id) ? App.db.favs(App.LIVE)
                     : RECENT.equals(id) ? App.db.recentChannels(40)
                     : ALL.equals(id) ? App.db.all(App.LIVE) : App.db.items(App.LIVE, id);
@@ -352,7 +357,10 @@ final class LiveScreen extends Screen implements Epg.Listener {
                 if (!id.equals(currentCat)) return;
                 chanData = list;
                 favs = f;
-                // Same category refreshed (favourite toggled, player closed): keep the scroll position.
+                for (Cat c : catData) {
+                    if (c.id.equals(id) && !c.special()) c.count = list.size();
+                }
+                cats.rebind();
                 boolean same = id.equals(loadedCat);
                 loadedCat = id;
                 chans.reload(same);
