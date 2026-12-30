@@ -417,10 +417,10 @@ final class Gate {
         et.setHint(hint);
         et.setHintTextColor(Ui.TEXT3);
         et.setTextColor(Ui.TEXT);
-        et.setTextSize(14);
+        et.setTextSize(15.5f);
         et.setInputType(inputType);
         et.setSingleLine(true);
-        et.setPadding(App.dp(10), App.dp(6), App.dp(10), App.dp(6));
+        et.setPadding(App.dp(12), App.dp(10), App.dp(12), App.dp(10));
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Ui.BG);
         bg.setCornerRadius(App.dp(8));
