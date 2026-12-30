@@ -129,16 +129,13 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "Startup Error: " + e.getMessage(), Toast.LENGTH_LONG).show();
         }
     }
-
     private void immersive() {
         try {
-            if (Build.VERSION.SDK_INT >= 19) {
+            if (Build.VERSION.SDK_INT >= 21) {
                 getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
 
                         | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                         | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
-            } else {
-                getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LOW_PROFILE);
             }
         } catch (Throwable ignored) {}
     }
@@ -174,10 +171,12 @@ public class MainActivity extends Activity {
 
     private void enter() {
         App.bg(() -> {
-            final int channels = App.db.count(App.LIVE);
-            if (channels > 0) App.db.applyGroups();
+            final boolean hasCats = !App.db.cats(App.LIVE, true).isEmpty()
+                    || !App.db.cats(App.VOD, true).isEmpty()
+                    || !App.db.cats(App.SERIES, true).isEmpty();
+            if (hasCats) App.db.applyGroups();
             App.main(() -> {
-                if (channels == 0) {
+                if (!hasCats) {
                     sync(true);
                     return;
                 }
@@ -189,12 +188,23 @@ public class MainActivity extends Activity {
     }
 
     private void showApp() {
-        gate.hide();
-        setAppVisible(true);
-        focusWhenReady = true;
-        tabs.setCurrent(HOME, false);
-        showTab(HOME, false);
-        tabs.requestFocus();
+        try {
+            gate.hide();
+            stack.clear();
+            setAppVisible(true);
+            focusWhenReady = true;
+            tabs.setCurrent(LIVE, false);
+            tab = -1;
+            showTab(LIVE, false);
+            content.setVisibility(View.VISIBLE);
+            tabs.setVisibility(View.VISIBLE);
+            content.bringToFront();
+            tabs.bringToFront();
+            tabs.requestFocus();
+        } catch (Throwable t) {
+            Log.e("WaledTV", "showApp failed", t);
+            toast("ERROR: " + t.getClass().getSimpleName() + " - " + t.getMessage());
+        }
     }
 
     void contentReady() {
@@ -250,8 +260,7 @@ public class MainActivity extends Activity {
         showTab(LIVE, true);
         tabs.requestFocus();
     }
-
-   void onSignedIn() {
+    void onSignedIn() {
         App.ui.postDelayed(() -> {
             try {
                 sync(true);
@@ -264,7 +273,7 @@ public class MainActivity extends Activity {
 
     boolean syncing() { return syncing; }
 
-       String liveFormat() {
+    String liveFormat() {
         return App.prefs.getString("live_fmt", "m3u8");
     }
 
@@ -274,7 +283,7 @@ public class MainActivity extends Activity {
         final int g = Xtream.epoch;
         if (blocking) {
             setAppVisible(false);
-              gate.showProgress("جاري تحميل القنوات والأفلام", "جاري الاتصال بالسيرفر...");
+            gate.showProgress("جاري تحميل القنوات والأفلام", "جاري الاتصال بالسيرفر...");
         } else {
             status.setText("جاري التحديث...");
         }
@@ -289,7 +298,7 @@ public class MainActivity extends Activity {
                     else ((SettingsScreen) screens[SETTINGS]).syncStatus(text);
                 }));
                 App.db.applyGroups();
-           } catch (Throwable e) {
+            } catch (Throwable e) {
                 Log.w(Xtream.TAG, "sync failed: " + e);
                 error = "تعذر التحميل: " + e.getClass().getSimpleName();
             }
@@ -384,7 +393,6 @@ public class MainActivity extends Activity {
             s.entered();
         }
     }
-
     void push(Screen s) {
         s.savedFocus = getCurrentFocus();
         stack.add(s);
@@ -548,7 +556,7 @@ public class MainActivity extends Activity {
         });
     }
 
-        private void back() {
+    private void back() {
         if (sheet.visible()) { sheet.hide(); return; }
         if (player.active()) { player.onBack(); return; }
         if (gate.visible()) { confirmExit(); return; }
@@ -572,8 +580,8 @@ public class MainActivity extends Activity {
                 .setNegativeButton("لا", null)
                 .show();
     }
-    
-                    @Override
+
+    @Override
     public boolean dispatchKeyEvent(KeyEvent e) {
         int code = e.getKeyCode();
         if (code == KeyEvent.KEYCODE_BACK || code == KeyEvent.KEYCODE_ESCAPE) {
