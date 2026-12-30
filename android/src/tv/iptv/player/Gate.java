@@ -220,15 +220,15 @@ final class Gate {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(App.dp(16), App.dp(10), App.dp(16), App.dp(10));
         GradientDrawable cardBg = new GradientDrawable();
-        cardBg.setColor(0x88091412);
+       cardBg.setColor(0x55091412);
         cardBg.setCornerRadius(App.dp(16));
         cardBg.setStroke(App.dp(1.5f), Ui.GOLD_DIM);
         card.setBackground(cardBg);
 
-        TextView title = Ui.text(activity, 22f, Ui.GOLD_BRIGHT, Ui.BOLD);
+        TextView title = Ui.text(activity, 25f, Ui.GOLD_BRIGHT, Ui.BOLD);
         title.setText("waled tv VIP");
         title.setGravity(Gravity.CENTER);
-        title.setPadding(0, 0, 0, App.dp(12));
+        title.setPadding(App.dp(12), App.dp(10), App.dp(12), App.dp(12));
         card.addView(title);
         title.setOnClickListener(v -> {
             long now = System.currentTimeMillis();
