@@ -63,6 +63,7 @@ final class Details {
         return out;
     }
 }
+
 final class Xtream {
     static final String TAG = "IPTV";
     static final String UA = "IPTVSmartersPro";
@@ -71,6 +72,8 @@ final class Xtream {
 
     static volatile int epoch;
     private static final java.util.concurrent.atomic.AtomicInteger spool = new java.util.concurrent.atomic.AtomicInteger();
+    private static final java.util.Set<String> loadedCats =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
     private static SSLSocketFactory tls12Factory;
 
     private static void live(int g) throws IOException {
@@ -78,6 +81,10 @@ final class Xtream {
     }
 
     private Xtream() {}
+
+    static void clearLazyCache() {
+        loadedCats.clear();
+    }
 
     private static SSLSocketFactory getTls12Factory() {
         if (tls12Factory != null) return tls12Factory;
@@ -112,7 +119,6 @@ final class Xtream {
         }
         return tls12Factory;
     }
-
     static String server() { return App.prefs.getString("server", ""); }
     private static String enc(String s) { return Uri.encode(s); }
 
@@ -197,6 +203,7 @@ final class Xtream {
             c.disconnect();
         }
     }
+
     static String signIn(String rawServer, String user, String pass) {
         String server = normServer(rawServer);
         user = user == null ? "" : user.trim();
@@ -244,14 +251,6 @@ final class Xtream {
             Log.w(TAG, "account refresh failed: " + e.getClass().getSimpleName());
         }
     }
-
-   private static final java.util.Set<String> loadedCats =
-            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
-
-    static void clearLazyCache() {
-        loadedCats.clear();
-    }
-
     static void sync(int g, Progress p) throws Exception {
         live(g);
         loadedCats.clear();
@@ -287,6 +286,7 @@ final class Xtream {
         if (count > 0) loadedCats.add(key);
         return count;
     }
+
     private static void loadCats(int kind, String action, int g) throws Exception {
         String raw = text(api(action), 60000).trim();
         live(g);
@@ -351,7 +351,8 @@ final class Xtream {
         p.on(label, bulk.count);
         return bulk.count;
     }
-private static void readItem(JsonReader r, Db.Bulk bulk, Progress p, String label) throws IOException {
+
+    private static void readItem(JsonReader r, Db.Bulk bulk, Progress p, String label) throws IOException {
         if (r.peek() != JsonToken.BEGIN_OBJECT) {
             r.skipValue();
             return;
@@ -419,7 +420,6 @@ private static void readItem(JsonReader r, Db.Bulk bulk, Progress p, String labe
         bulk.add(it);
         if (bulk.count % 1000 == 0) p.on(label, bulk.count);
     }
-
     private static String str(JsonReader r) throws IOException {
         switch (r.peek()) {
             case NULL:
