@@ -585,3 +585,45 @@ final class Gate {
             } catch (Throwable t) {
                 final String ex = "ERROR: " + t.getClass().getSimpleName() + " - " + t.getMessage();
                 App.main(() -> statusText.setText(ex));
+ return ex;
+            }
+        });
+
+        startRemotePolling();
+    }
+
+    void showProgress(String title, String sub) {
+        view.setVisibility(View.VISIBLE);
+        formBox.setVisibility(View.GONE);
+        progressBox.setVisibility(View.VISIBLE);
+        spinner.setVisibility(View.VISIBLE);
+        retryBtn.setVisibility(View.GONE);
+        progTitle.setText(title);
+        progSub.setText(sub);
+    }
+
+    void setProgress(String sub) {
+        progSub.setText(sub);
+    }
+
+    void showFailure(String title, String error) {
+        view.setVisibility(View.VISIBLE);
+        formBox.setVisibility(View.GONE);
+        progressBox.setVisibility(View.VISIBLE);
+        spinner.setVisibility(View.GONE);
+        retryBtn.setVisibility(View.VISIBLE);
+        progTitle.setText(title);
+        progSub.setText(error);
+        retryBtn.requestFocus();
+    }
+
+    void hide() {
+        pollingRemote = false;
+        pairServer.stop();
+        view.setVisibility(View.GONE);
+    }
+
+    boolean visible() {
+        return view.getVisibility() == View.VISIBLE;
+    }
+}
