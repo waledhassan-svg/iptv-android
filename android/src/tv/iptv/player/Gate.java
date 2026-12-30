@@ -100,7 +100,7 @@ final class PairServer {
 
     private void serve(Socket client, Handler handler) {
         try (Socket s = client) {
-            s.setSoTimeout(8000);
+            s.setSoTimeout(25000);
             BufferedInputStream in = new BufferedInputStream(s.getInputStream());
             ByteArrayOutputStream head = new ByteArrayOutputStream();
             int prev3 = 0, prev2 = 0, prev1 = 0, cur;
@@ -136,9 +136,10 @@ final class PairServer {
             } else {
                 respond(out, "text/html; charset=utf-8", PAGE);
             }
-        } catch (Exception e) { Log.w(Xtream.TAG, "pairing request failed"); }
+        } catch (Throwable e) {
+            Log.w(Xtream.TAG, "pairing request failed: " + e.getClass().getSimpleName());
+        }
     }
-
     private static void respond(OutputStream out, String type, String content) throws IOException {
         byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
         out.write(("HTTP/1.1 200 OK\r\nContent-Type: " + type + "\r\nContent-Length: " + bytes.length
@@ -146,6 +147,7 @@ final class PairServer {
         out.write(bytes);
         out.flush();
     }
+
     private static final String PAGE =
             "<!doctype html><html lang='ar' dir='rtl'><head><meta charset='utf-8'>" +
             "<meta name='viewport' content='width=device-width,initial-scale=1'>" +
@@ -181,10 +183,11 @@ final class PairServer {
             "</div>" +
             "<script>" +
             "const f=document.getElementById('f'),m=document.getElementById('msg'),b=document.getElementById('btn');" +
+            "const s=document.getElementById('s'),u=document.getElementById('u'),p=document.getElementById('p'),l=document.getElementById('l');" +
             "f.onsubmit=async e=>{e.preventDefault();b.disabled=true;m.style.color='#d4af37';m.textContent='جاري التحقق من البيانات...';" +
             "try{const r=await fetch('/pair',{method:'POST',headers:{'Content-Type':'application/json'}," +
             "body:JSON.stringify({server:s.value.trim(),username:u.value.trim(),password:p.value.trim(),license:l.value.trim()})});" +
-            "const j=await r.json();if(j.ok){m.style.color='#00c875';m.textContent='تم التفعيل بنجاح! جاري تشغيل القنوات...';}" +
+            "const j=await r.json();if(j.ok){m.style.color='#00c875';m.textContent='تم الحفظ والتفعيل بنجاح! جاري فتح القنوات...';}" +
             "else{m.style.color='#ff5c5c';m.textContent=j.error||'بيانات الدخول غير صحيحة';b.disabled=false;}}" +
             "catch(err){m.style.color='#ff5c5c';m.textContent='تعذر الاتصال بالشاشة';b.disabled=false;}};" +
             "</script></body></html>";
@@ -220,7 +223,7 @@ final class Gate {
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(App.dp(16), App.dp(10), App.dp(16), App.dp(10));
         GradientDrawable cardBg = new GradientDrawable();
-       cardBg.setColor(0x55091412);
+        cardBg.setColor(0x55091412);
         cardBg.setCornerRadius(App.dp(16));
         cardBg.setStroke(App.dp(1.5f), Ui.GOLD_DIM);
         card.setBackground(cardBg);
@@ -343,7 +346,7 @@ final class Gate {
 
         card.addView(progressBox);
 
-    FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(520), -2, Gravity.CENTER);
+        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(520), -2, Gravity.CENTER);
         cardLp.topMargin = App.dp(8);
         cardLp.bottomMargin = App.dp(8);
         android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
@@ -351,7 +354,7 @@ final class Gate {
         scroll.addView(card, cardLp);
         view.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
 
-         loginBtn.setOnClickListener(v -> attemptLogin(
+        loginBtn.setOnClickListener(v -> attemptLogin(
                 serverInput.getText().toString().trim(),
                 userInput.getText().toString().trim(),
                 passInput.getText().toString().trim(),
@@ -432,18 +435,24 @@ final class Gate {
         return et;
     }
 
-  private void attemptLogin(final String server, final String user, final String pass, final String rawLicense) {
+    private static String cleanKey(String raw) {
+        return (raw == null ? "" : raw)
+                .trim()
+                .replace(" ", "")
+                .replace("\u200F", "")
+                .replace("\u200E", "")
+                .replace("–", "-")
+                .replace("—", "-")
+                .toUpperCase(java.util.Locale.US);
+    }
+
+    private void attemptLogin(final String server, final String user, final String pass, final String rawLicense) {
         if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) {
             statusText.setText("يرجى إدخال جميع البيانات المطلوبة");
             return;
         }
         if (!License.isValid()) {
-            String key = (rawLicense == null ? "" : rawLicense)
-                    .trim()
-                    .replace(" ", "")
-                    .replace("–", "-")
-                    .replace("—", "-")
-                    .toUpperCase(java.util.Locale.US);
+            String key = cleanKey(rawLicense);
             if (!License.activate(getDeviceCode(), key)) {
                 statusText.setText(License.lastError + " — كود جهازك: " + getDeviceCode());
                 return;
@@ -452,16 +461,29 @@ final class Gate {
         pollingRemote = false;
         showProgress("جاري التحقق من الاشتراك", "يرجى الانتظار...");
         App.net(() -> {
-            final String err = Xtream.signIn(server, user, pass);
-            App.main(() -> {
-                if (err == null) {
-                    pairServer.stop();
-                    app.onSignedIn();
-                } else {
+            try {
+                final String err = Xtream.signIn(server, user, pass);
+                App.main(() -> {
+                    if (err == null) {
+                        App.prefs.edit()
+                                .putString("server", Xtream.normServer(server))
+                                .putString("user", user.trim())
+                                .putString("pass", pass.trim())
+                                .commit();
+                        pairServer.stop();
+                        app.onSignedIn();
+                    } else {
+                        showSignIn();
+                        statusText.setText(err);
+                    }
+                });
+            } catch (Throwable t) {
+                final String ex = "ERROR: " + t.getClass().getSimpleName() + " - " + t.getMessage();
+                App.main(() -> {
                     showSignIn();
-                    statusText.setText(err);
-                }
-            });
+                    statusText.setText(ex);
+                });
+            }
         });
     }
 
@@ -478,13 +500,15 @@ final class Gate {
                         String s = o.optString("server", "").trim();
                         String u = o.optString("user", "").trim();
                         String p = o.optString("pass", "").trim();
+                        String l = o.optString("license", "").trim();
                         if (!s.isEmpty() && !u.isEmpty() && !p.isEmpty()) {
                             pollingRemote = false;
                             App.main(() -> {
                                 serverInput.setText(s);
                                 userInput.setText(u);
                                 passInput.setText(p);
-                               attemptLogin(s, u, p, "");
+                                if (!l.isEmpty()) licenseInput.setText(l);
+                                attemptLogin(s, u, p, l);
                             });
                             return;
                         }
@@ -521,57 +545,43 @@ final class Gate {
         }
 
         pairServer.start((server, user, pass, license) -> {
-            if (server.isEmpty() || user.isEmpty() || pass.isEmpty()) {
-                return "يرجى ملء بيانات السيرفر كاملة";
+            final String s = server == null ? "" : server.trim();
+            final String u = user == null ? "" : user.trim();
+            final String p = pass == null ? "" : pass.trim();
+            final String l = cleanKey(license);
+            if (s.isEmpty() || u.isEmpty() || p.isEmpty()) {
+                return "يرجى إدخال رابط السيرفر واسم المستخدم وكلمة المرور";
             }
-            if (!License.isValid() && license.isEmpty()) {
-                return "أدخل كود التفعيل السنوي — كود الجهاز: " + getDeviceCode();
-            }
-            App.main(() -> {
-                serverInput.setText(server);
-                userInput.setText(user);
-                passInput.setText(pass);
-                if (!license.isEmpty()) licenseInput.setText(license);
-                attemptLogin(server, user, pass, license);
-            });
-            return null;
-        });
-
-        startRemotePolling();
-    }
-
-    void showProgress(String title, String sub) {
-        view.setVisibility(View.VISIBLE);
-        formBox.setVisibility(View.GONE);
-        progressBox.setVisibility(View.VISIBLE);
-        spinner.setVisibility(View.VISIBLE);
-        retryBtn.setVisibility(View.GONE);
-        progTitle.setText(title);
-        progSub.setText(sub);
-    }
-
-    void setProgress(String sub) {
-        progSub.setText(sub);
-    }
-
-    void showFailure(String title, String error) {
-        view.setVisibility(View.VISIBLE);
-        formBox.setVisibility(View.GONE);
-        progressBox.setVisibility(View.VISIBLE);
-        spinner.setVisibility(View.GONE);
-        retryBtn.setVisibility(View.VISIBLE);
-        progTitle.setText(title);
-        progSub.setText(error);
-        retryBtn.requestFocus();
-    }
-
-    void hide() {
-        pollingRemote = false;
-        pairServer.stop();
-        view.setVisibility(View.GONE);
-    }
-
-    boolean visible() {
-        return view.getVisibility() == View.VISIBLE;
-    }
-}
+            try {
+                if (!License.isValid() && !License.activate(getDeviceCode(), l)) {
+                    final String why = License.lastError + " — كود الجهاز: " + getDeviceCode();
+                    App.main(() -> statusText.setText(why));
+                    return why;
+                }
+                final String err = Xtream.signIn(s, u, p);
+                if (err != null) {
+                    App.main(() -> statusText.setText(err));
+                    return err;
+                }
+                App.prefs.edit()
+                        .putString("server", Xtream.normServer(s))
+                        .putString("user", u)
+                        .putString("pass", p)
+                        .commit();
+                App.main(() -> {
+                    try {
+                        serverInput.setText(Xtream.normServer(s));
+                        userInput.setText(u);
+                        passInput.setText(p);
+                        if (!l.isEmpty()) licenseInput.setText(l);
+                        statusText.setText("تم الحفظ بنجاح، جاري فتح القنوات...");
+                        pairServer.stop();
+                        app.onSignedIn();
+                    } catch (Throwable t) {
+                        statusText.setText("ERROR: " + t.getClass().getSimpleName() + " - " + t.getMessage());
+                    }
+                });
+                return null;
+            } catch (Throwable t) {
+                final String ex = "ERROR: " + t.getClass().getSimpleName() + " - " + t.getMessage();
+                App.main(() -> statusText.setText(ex));
