@@ -245,45 +245,48 @@ final class Xtream {
         }
     }
 
+   private static final java.util.Set<String> loadedCats =
+            java.util.Collections.synchronizedSet(new java.util.HashSet<String>());
+
+    static void clearLazyCache() {
+        loadedCats.clear();
+    }
+
     static void sync(int g, Progress p) throws Exception {
         live(g);
+        loadedCats.clear();
         p.on("Channels", 0);
         loadCats(App.LIVE, "get_live_categories", g);
-        int live = loadItems(App.LIVE, "get_live_streams", p, "Channels", g);
-        int vod = 0, series = 0;
         live(g);
         try {
             p.on("Movies", 0);
             loadCats(App.VOD, "get_vod_categories", g);
-            vod = loadItems(App.VOD, "get_vod_streams", p, "Movies", g);
         } catch (Exception e) {
-            Log.w(TAG, "movies sync failed: " + e);
-            p.on("Movies error: " + e.getClass().getSimpleName(), 0);
+            Log.w(TAG, "movies cats failed: " + e);
         }
         live(g);
         try {
             p.on("Series", 0);
             loadCats(App.SERIES, "get_series_categories", g);
-            series = loadItems(App.SERIES, "get_series", p, "Series", g);
         } catch (Exception e) {
-            Log.w(TAG, "series sync failed: " + e);
-            p.on("Series error: " + e.getClass().getSimpleName(), 0);
-      
+            Log.w(TAG, "series cats failed: " + e);
         }
         live(g);
-        try {
-            p.on("Series", 0);
-            loadCats(App.SERIES, "get_series_categories", g);
-            series = loadItems(App.SERIES, "get_series", p, "Series", g);
-        } catch (Exception e) {
-            Log.w(TAG, "series sync failed: " + e);
-        }
-        live(g);
-        Log.i(TAG, "sync done: " + live + " channels, " + vod + " movies, " + series + " series");
-        if (live + vod + series == 0) throw new IOException("sync returned no items");
         App.prefs.edit().putLong("synced", System.currentTimeMillis()).apply();
     }
 
+    static int loadCategory(int kind, String catId, Progress p, int g) throws IOException {
+        if (catId == null || catId.isEmpty()) return 0;
+        String key = kind + ":" + catId;
+        if (loadedCats.contains(key)) return 0;
+        String base = kind == App.LIVE ? "get_live_streams"
+                : kind == App.VOD ? "get_vod_streams" : "get_series";
+        String label = kind == App.LIVE ? "Channels"
+                : kind == App.VOD ? "Movies" : "Series";
+        int count = loadItems(kind, base + "&category_id=" + enc(catId), p, label, g);
+        if (count > 0) loadedCats.add(key);
+        return count;
+    }
     private static void loadCats(int kind, String action, int g) throws Exception {
         String raw = text(api(action), 60000).trim();
         live(g);
