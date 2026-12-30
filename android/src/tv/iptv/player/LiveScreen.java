@@ -126,7 +126,6 @@ final class InfoPane extends View {
         }
     }
 }
-
 /** Live TV: categories, channels, and what is on. Left and right move between the columns. */
 final class LiveScreen extends Screen implements Epg.Listener {
     static final String FAV = "@fav", RECENT = "@recent", ALL = "@all";
@@ -194,7 +193,6 @@ final class LiveScreen extends Screen implements Epg.Listener {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(App.dp(224), -1);
         lp.leftMargin = App.dp(Ui.EDGE - 14);
         root.addView(cats, lp);
-
         chans = new RList(a);
         chans.cellH = App.dp(54);
         chans.padStart = App.dp(6);
@@ -284,7 +282,6 @@ final class LiveScreen extends Screen implements Epg.Listener {
         int i = cats.selected();
         return i >= 0 && i < catData.size() ? catData.get(i) : null;
     }
-
     @Override
     void refresh() {
         dirty = false;
@@ -339,7 +336,7 @@ final class LiveScreen extends Screen implements Epg.Listener {
         }
     }
 
-   private void loadChannels() {
+    private void loadChannels() {
         final String id = currentCat;
         if (id == null) return;
         App.prefs.edit().putString("live_cat", id).apply();
