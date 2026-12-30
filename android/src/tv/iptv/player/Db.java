@@ -119,7 +119,7 @@ final class Db extends SQLiteOpenHelper {
         Bulk(int kind) {
             this.kind = kind;
             d.beginTransactionNonExclusive();
-            d.delete("item", "kind=?", new String[]{String.valueOf(kind)});
+       
             st = d.compileStatement("INSERT OR REPLACE INTO item VALUES(?,?,?,?,?,?,?,?,?,?,?,?)");
         }
 
@@ -169,7 +169,7 @@ final class Db extends SQLiteOpenHelper {
                 cat.hidden = c.getInt(3) != 0;
                 cat.pinned = c.getInt(4) != 0;
                 cat.off = c.getInt(5) != 0;
-                if (cat.count == 0) continue;
+               
                 if ((cat.hidden || cat.off) && !includeHidden) continue;
                 out.add(cat);
             }
