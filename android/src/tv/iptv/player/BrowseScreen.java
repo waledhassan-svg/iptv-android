@@ -164,15 +164,24 @@ final class BrowseScreen extends Screen {
         }
     }
 
-    private void loadItems() {
+   private void loadItems() {
         final String id = currentCat;
         if (id == null) return;
         App.bg(() -> {
+            if (!MINE.equals(id) && !NEW.equals(id) && App.db.items(kind, id).isEmpty()) {
+                try {
+                    Xtream.loadCategory(kind, id, (s, n) -> {}, Xtream.epoch);
+                } catch (Exception ignored) {}
+            }
             final List<Item> list = MINE.equals(id) ? App.db.favs(kind)
                     : NEW.equals(id) ? App.db.newest(kind, 150) : App.db.items(kind, id);
             App.main(() -> {
                 if (!id.equals(currentCat)) return;
                 items = list;
+                for (Cat c : catData) {
+                    if (c.id.equals(id) && !MINE.equals(id) && !NEW.equals(id)) c.count = list.size();
+                }
+                cats.rebind();
                 boolean same = id.equals(loadedCat);
                 loadedCat = id;
                 grid.reload(same);
