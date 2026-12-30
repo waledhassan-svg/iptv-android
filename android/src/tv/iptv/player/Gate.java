@@ -343,7 +343,8 @@ final class Gate {
 
         card.addView(progressBox);
 
-        FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(460), -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+    FrameLayout.LayoutParams cardLp = new FrameLayout.LayoutParams(App.dp(520), -2, Gravity.CENTER);
+        cardLp.topMargin = App.dp(8);
         cardLp.bottomMargin = App.dp(8);
         android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
         scroll.setFillViewport(true);
