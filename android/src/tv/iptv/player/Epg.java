@@ -121,7 +121,7 @@ final class Epg {
                 s.desc = b64(o.optString("description", ""));
                 if (s.end > s.start && !s.title.isEmpty()) out.add(s);
             }
-            out.sort((a, b) -> Long.compare(a.start, b.start));
+           java.util.Collections.sort(out, (a, b) -> Long.compare(a.start, b.start));
             return out.toArray(new Show[0]);
         } catch (Exception e) {
             return null;
