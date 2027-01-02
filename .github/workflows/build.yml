@@ -40,6 +40,18 @@ jobs:
               'java.util.Collections.sort($1, $2);'
             )
 
+            $txt = [regex]::Replace(
+              $txt,
+              '([A-Za-z_][A-Za-z0-9_]*)\.getOrDefault\(([^,\r\n]+),\s*([^)\r\n]+)\)',
+              '($1.containsKey($2) ? $1.get($2) : $3)'
+            )
+
+            $txt = [regex]::Replace(
+              $txt,
+              '([A-Za-z_][A-Za-z0-9_]*)\.putIfAbsent\(([^,\r\n]+),\s*([^)\r\n]+)\);',
+              'if (!$1.containsKey($2)) { $1.put($2, $3); }'
+            )
+
             if ($txt -match 'setLetterSpacing' -and $txt -notmatch 'SDK_INT >= 21\) \{ [a-zA-Z0-9_]+\.setLetterSpacing') {
               $txt = $txt -replace '([a-zA-Z0-9_]+\.setLetterSpacing\([^;]+\);)', 'if (android.os.Build.VERSION.SDK_INT >= 21) { $1 }'
             }
