@@ -36,7 +36,7 @@ jobs:
 
             $txt = [regex]::Replace(
               $txt,
-              '(?<![.\w])([A-Za-z_][A-Za-z0-9_]*)\.sort\(([^;\r\n]+)\);',
+              '(?<![.\w])(?!Arrays\b|Collections\b)([A-Za-z_][A-Za-z0-9_]*)\.sort\(([^;\r\n]+)\);',
               'java.util.Collections.sort($1, $2);'
             )
 
