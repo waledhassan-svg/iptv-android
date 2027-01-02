@@ -26,8 +26,26 @@ jobs:
 
           Get-ChildItem "android/src/tv/iptv/player/*.java" | ForEach-Object {
             $txt = Get-Content $_.FullName -Raw
-            if ($txt -match 'setLetterSpacing') {
+            $orig = $txt
+
+            $txt = [regex]::Replace(
+              $txt,
+              'StaticLayout\.Builder\.obtain\(\s*([^,]+),\s*[^,]+,\s*[^,]+,\s*([^,]+),\s*([^)]+)\)\s*(?:\.[A-Za-z0-9_]+\([^;]*?\)\s*)*\.build\(\)',
+              'new StaticLayout($1, $2, $3, android.text.Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false)'
+            )
+
+            $txt = [regex]::Replace(
+              $txt,
+              '(?<![.\w])([A-Za-z_][A-Za-z0-9_]*)\.sort\(([^;\r\n]+)\);',
+              'java.util.Collections.sort($1, $2);'
+            )
+
+            if ($txt -match 'setLetterSpacing' -and $txt -notmatch 'SDK_INT >= 21\) \{ [a-zA-Z0-9_]+\.setLetterSpacing') {
               $txt = $txt -replace '([a-zA-Z0-9_]+\.setLetterSpacing\([^;]+\);)', 'if (android.os.Build.VERSION.SDK_INT >= 21) { $1 }'
+            }
+
+            if ($txt -ne $orig) {
+              Write-Host "KitKat patched: $($_.Name)"
               Set-Content -Path $_.FullName -Value $txt -Encoding UTF8
             }
           }
